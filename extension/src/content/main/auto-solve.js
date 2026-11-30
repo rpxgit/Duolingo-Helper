@@ -486,6 +486,7 @@
         const indices = [];
         if (typeof challenge.correctIndex === "number") indices.push(challenge.correctIndex);
         else if (Array.isArray(challenge.correctIndices)) indices.push(...challenge.correctIndices);
+        else if (typeof challenge.correctAnswerIndex === "number") indices.push(challenge.correctAnswerIndex);
 
         if (indices.length > 0) {
           const ok = await clickChoiceIndices(indices, isCancelled);
@@ -498,26 +499,54 @@
           if (ok) await clickCheckIfReady();
           return ok;
         }
+
+        const numericInput = document.querySelector(
+          'input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"]'
+        );
+        const scalar =
+          challenge.correctValue ?? challenge.correctAnswer ?? challenge.expectedValue ?? challenge.answer;
+        if (numericInput && (typeof scalar === "string" || typeof scalar === "number")) {
+          fillTextControl(numericInput, String(scalar));
+          await clickCheckIfReady();
+          return true;
+        }
         return false;
       }
     }
   }
 
-  async function solveStory(story, isCancelled) {
-    const candidates = Array.from(
-      document.querySelectorAll(
-        '[data-test="stories-choice"], [data-test="word-bank"] button, [data-test*="stories-element"] button, [role="radio"], [role="option"]'
+  function findStoryCandidates() {
+    const storyEls = Array.from(document.querySelectorAll('[data-test*="stories-element"]'));
+    const latestEl = storyEls[storyEls.length - 1];
+    const scope = document.querySelector('[data-test="word-bank"]') || latestEl || document;
+
+    const raw = Array.from(
+      scope.querySelectorAll(
+        '[data-test="stories-choice"], [data-test$="challenge-tap-token"], [data-test*="tap-token"], button, [role="radio"], [role="option"], [role="button"]'
       )
-    )
+    );
+    const all = raw.length > 0
+      ? raw
+      : Array.from(
+          document.querySelectorAll(
+            '[data-test="stories-choice"], [data-test="word-bank"] button, [data-test*="stories-element"] button, [role="radio"], [role="option"]'
+          )
+        );
+
+    return all
       .map(toButtonControl)
-      .filter((btn, i, arr) => btn && arr.indexOf(btn) === i && isSafeControl(btn));
+      .filter((btn, i, arr) => btn && arr.indexOf(btn) === i && isSafeControl(btn))
+      .reverse();
+  }
 
-    if (candidates.length === 0) return false;
-
+  async function solveStory(story, isCancelled) {
     const findByText = (target) => {
       const norm = cleanText(target).toLowerCase();
+      if (!norm) return null;
+      const candidates = findStoryCandidates();
       return (
-        candidates.find((b) => cleanText(b.textContent).toLowerCase() === norm && isSafeControl(b)) ||
+        candidates.find((b) => cleanText(b.textContent).toLowerCase() === norm) ||
+        candidates.find((b) => cleanText(b.textContent).replace(/^\d+\s+/, "").toLowerCase() === norm) ||
         null
       );
     };
@@ -585,7 +614,7 @@
         const c = props.challenge;
         return JSON.stringify([c.id, c.type, c.prompt, c.correctSolutions, c.displayTokens]);
       }
-      if (story) return story.signature;
+      if (story) return story.questionKey || story.signature;
       return "";
     }
 

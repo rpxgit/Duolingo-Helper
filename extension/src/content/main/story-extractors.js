@@ -1,6 +1,6 @@
 (() => {
   const ns = (window.__duolingoHelperInternal = window.__duolingoHelperInternal || {});
-  const { getReactFiber, getCommittedFiber, choiceTextFromValue } = ns.fiber;
+  const { cleanText, getReactFiber, getCommittedFiber, choiceTextFromValue } = ns.fiber;
 
   const STORY_TYPES = new Set([
     "MULTIPLE_CHOICE",
@@ -18,14 +18,16 @@
       if (ans) return { kind: "text", primaryText: ans };
     }
 
+    if (Array.isArray(data.choices) && typeof data.correctIndex === "number") {
+      const ans = choiceTextFromValue(data.choices[data.correctIndex]);
+      if (ans) return { kind: "text", primaryText: ans };
+    }
+
     if (Array.isArray(data.transcriptParts) && typeof data.correctAnswerIndex === "number") {
       const parts = data.transcriptParts.filter((p) => p && typeof p === "object");
-      const pick = parts[data.correctAnswerIndex];
-      const text = choiceTextFromValue(
-        pick && pick.selectable !== false
-          ? pick
-          : parts.filter((p) => p.selectable)[data.correctAnswerIndex]
-      );
+      const selectableParts = parts.filter((p) => p.selectable === true);
+      const pool = selectableParts.length > 0 ? selectableParts : parts;
+      const text = choiceTextFromValue(pool[data.correctAnswerIndex]);
       if (text) return { kind: "text", primaryText: text };
     }
 
@@ -35,15 +37,20 @@
       if (texts.every(Boolean) && data.phraseOrder.length === texts.length) {
         const ordered = data.phraseOrder.map((idx) => texts[idx]).filter(Boolean);
         const start = Number.isInteger(data.arrangedPhrases) ? data.arrangedPhrases : 0;
-        return { kind: "tokens", tokens: ordered.slice(start), primaryText: ordered.join(" ") };
+        return {
+          kind: "tokens",
+          tokens: ordered.slice(start),
+          primaryText: ordered.join(" ")
+        };
       }
     }
 
-    if (Array.isArray(data.fallbackHints)) {
-      const pairs = data.fallbackHints
+    const rawPairs = data.fallbackHints || data.pairs || data.matches;
+    if (Array.isArray(rawPairs)) {
+      const pairs = rawPairs
         .map((h) => ({
-          left: choiceTextFromValue(h?.phrase),
-          right: choiceTextFromValue(h?.translation)
+          left: choiceTextFromValue(h?.phrase ?? h?.left ?? h?.learningWord ?? h?.from),
+          right: choiceTextFromValue(h?.translation ?? h?.right ?? h?.fromToken ?? h?.to)
         }))
         .filter((p) => p.left && p.right);
       if (pairs.length > 0) return { kind: "pairs", pairs };
@@ -62,13 +69,25 @@
     return null;
   }
 
+  function isStoryContext() {
+    if (/\/(stories|podcast|radio)/.test(location.pathname)) return true;
+    return Boolean(
+      document.querySelector(
+        '[data-test*="stories-element"], [data-test="stories-choice"], [data-test="stories-player-continue"], [data-test="stories-player-done"]'
+      )
+    );
+  }
+
   function readStorySolution() {
+    if (!isStoryContext()) return null;
+
+    const storyEls = Array.from(document.querySelectorAll('[data-test*="stories-element"]'));
     const anchors = [
       document.querySelector('[data-test="word-bank"]'),
+      document.querySelector('[data-test="stories-choice"]'),
       document.querySelector('[data-test="stories-player-continue"]'),
       document.querySelector('[data-test="stories-player-done"]'),
-      document.querySelector('[data-test="stories-choice"]'),
-      ...Array.from(document.querySelectorAll('[data-test*="stories-element"]')).slice(-3).reverse()
+      ...storyEls.slice(-4).reverse()
     ].filter(Boolean);
 
     if (anchors.length === 0) return null;
@@ -77,18 +96,27 @@
     let elements = null;
 
     for (const el of anchors) {
-      let fiber = getCommittedFiber(el) || getReactFiber(el);
-      for (let i = 0; fiber && i < 24; i++, fiber = fiber.return) {
-        const p = fiber.memoizedProps;
-        if (!p || typeof p !== "object") continue;
-        for (const key of ["challengeSession", "currentChallengeSession", "currentChallenge"]) {
-          const cand = p[key];
-          if (cand && typeof cand === "object" && typeof cand.elementIndex === "number") {
-            session = session || cand;
+      for (const rootFiber of [getCommittedFiber(el), getReactFiber(el)]) {
+        let fiber = rootFiber;
+        for (let i = 0; fiber && i < 90; i++, fiber = fiber.return) {
+          for (const p of [fiber.memoizedProps, fiber.pendingProps]) {
+            if (!p || typeof p !== "object") continue;
+            for (const key of [
+              "challengeSession",
+              "currentChallengeSession",
+              "currentChallenge",
+              "podcastSession"
+            ]) {
+              const cand = p[key];
+              if (cand && typeof cand === "object" && typeof cand.elementIndex === "number") {
+                session = session || cand;
+              }
+            }
+            if (!elements && Array.isArray(p.storyElements)) {
+              elements = p.storyElements;
+            }
           }
-        }
-        if (!elements && Array.isArray(p.storyElements)) {
-          elements = p.storyElements;
+          if (session && elements) break;
         }
         if (session && elements) break;
       }
@@ -96,28 +124,49 @@
     }
 
     let extracted = null;
-    if (session && !session.completed) {
+    let questionKey = null;
+
+    if (session) {
+      if (session.completed === true) return null;
+      questionKey = `story:${session.elementIndex}`;
       extracted =
         extractStoryAnswer(session) ||
         extractStoryAnswer(elements?.[session.elementIndex]);
     }
 
     if (!extracted) {
-      for (const el of anchors) {
-        let fiber = getCommittedFiber(el) || getReactFiber(el);
-        for (let i = 0; fiber && i < 12; i++, fiber = fiber.return) {
-          const p = fiber.memoizedProps;
-          if (!p || typeof p !== "object") continue;
-          const values = [p, ...Object.values(p)];
-          for (const val of values) {
-            if (
-              val &&
-              typeof val === "object" &&
-              (STORY_TYPES.has(val.type) || Object.keys(val).some((k) => /^correct/i.test(k)))
-            ) {
-              extracted = extractStoryAnswer(val);
+      // Only inspect the latest visible story question elements so already-completed
+      // transcript questions above do not shadow the active screen.
+      const fallbackAnchors = [
+        document.querySelector('[data-test="word-bank"]'),
+        storyEls[storyEls.length - 1],
+        document.querySelector('[data-test="stories-choice"]')
+      ].filter(Boolean);
+
+      for (const el of fallbackAnchors) {
+        for (const rootFiber of [getCommittedFiber(el), getReactFiber(el)]) {
+          let fiber = rootFiber;
+          for (let i = 0; fiber && i < 60; i++, fiber = fiber.return) {
+            for (const p of [fiber.memoizedProps, fiber.pendingProps]) {
+              if (!p || typeof p !== "object") continue;
+              const values = [p, ...Object.values(p)];
+              for (const val of values) {
+                if (
+                  val &&
+                  typeof val === "object" &&
+                  !val.completed &&
+                  (STORY_TYPES.has(val.type) || Object.keys(val).some((k) => /^correct/i.test(k)))
+                ) {
+                  extracted = extractStoryAnswer(val);
+                  if (extracted) {
+                    questionKey = `story:${val.type || "q"}:${extracted.primaryText || ""}`;
+                    break;
+                  }
+                }
+              }
               if (extracted) break;
             }
+            if (extracted) break;
           }
           if (extracted) break;
         }
@@ -130,7 +179,8 @@
     const payload = {
       status: "story",
       type: "story",
-      label: "Story Question",
+      label: /podcast|radio/.test(location.pathname) ? "Podcast Question" : "Story Question",
+      questionKey: questionKey || `story:${extracted.primaryText || ""}`,
       prompt: null,
       answerKind: extracted.kind,
       primaryText: extracted.primaryText || null,

@@ -145,8 +145,10 @@
     const candidates = [
       document.querySelector('[data-test="challenge-header"]'),
       ...Array.from(document.querySelectorAll('[data-test*="challenge"]')).slice(0, 8),
+      ...Array.from(document.querySelectorAll('[data-test*="math"], [data-test*="chess"], [data-test*="radio"], [data-test*="podcast"]')).slice(0, 6),
       document.querySelector('[data-test="player-next"]'),
-      document.querySelector('[data-test="player-skip"]')
+      document.querySelector('[data-test="player-skip"]'),
+      document.querySelector('[data-test="cta-button"]')
     ].filter(Boolean);
 
     const seen = new Set();
@@ -412,6 +414,70 @@
     return { blanks, fullWords };
   }
 
+  const FALLBACK_SCALAR_KEYS = [
+    "correctMove",
+    "bestMove",
+    "expectedMove",
+    "correctValue",
+    "correctAnswer",
+    "expectedValue",
+    "targetValue",
+    "solution",
+    "answer",
+    "result",
+    "correctSquare"
+  ];
+
+  const FALLBACK_ARRAY_KEYS = [
+    "correctMoves",
+    "bestMoves",
+    "expectedMoves",
+    "pv",
+    "line",
+    "correctSquares",
+    "correctValues",
+    "correctAnswers"
+  ];
+
+  function extractStructuredFallback(challenge) {
+    const direct = choiceTextFromValue(challenge);
+    if (direct) return { kind: "text", primaryText: direct };
+
+    for (const key of FALLBACK_SCALAR_KEYS) {
+      const val = challenge[key];
+      if (val === undefined || val === null) continue;
+      const text = choiceTextFromValue(val);
+      if (text) return { kind: "text", primaryText: text };
+      if (Array.isArray(val)) {
+        const list = val.map(choiceTextFromValue).filter(Boolean);
+        if (list.length > 0) return { kind: "tokens", tokens: list, primaryText: list.join(" · ") };
+      }
+    }
+
+    for (const key of FALLBACK_ARRAY_KEYS) {
+      const val = challenge[key];
+      if (!Array.isArray(val) || val.length === 0) continue;
+      const list = val.map(choiceTextFromValue).filter(Boolean);
+      if (list.length > 0) {
+        const sep = /move|pv|line/i.test(key) ? " → " : " · ";
+        return { kind: "tokens", tokens: list, primaryText: list.join(sep) };
+      }
+    }
+
+    for (const [k, v] of Object.entries(challenge)) {
+      if (!/^(correct|expected|solution|best|target|answer)/i.test(k)) continue;
+      if (/correctness|isCorrect|tracking|analytics|hint|explanation|solutions/i.test(k)) continue;
+      const text = choiceTextFromValue(v);
+      if (text) return { kind: "text", primaryText: text };
+      if (Array.isArray(v) && v.length > 0) {
+        const list = v.map(choiceTextFromValue).filter(Boolean);
+        if (list.length > 0) return { kind: "tokens", tokens: list, primaryText: list.join(" · ") };
+      }
+    }
+
+    return null;
+  }
+
   function buildStandardSolution(props) {
     const challenge = props.challenge;
     const rawType = challenge.type;
@@ -614,6 +680,20 @@
         } else if (Array.isArray(challenge.correctIndices)) {
           base.answerKind = "choices";
           base.choices = resolveChoices(challenge.correctIndices, challenge, CHOICE_SELECTORS);
+        } else if (typeof challenge.correctAnswerIndex === "number") {
+          const pool = Array.isArray(challenge.answers)
+            ? challenge.answers
+            : Array.isArray(challenge.choices)
+              ? challenge.choices
+              : [];
+          const picked = choiceTextFromValue(pool[challenge.correctAnswerIndex]);
+          if (picked) {
+            base.answerKind = "choices";
+            base.choices = [{ index: challenge.correctAnswerIndex + 1, text: picked }];
+          } else {
+            base.answerKind = "choices";
+            base.choices = resolveChoices([challenge.correctAnswerIndex], challenge, CHOICE_SELECTORS);
+          }
         } else if (Array.isArray(challenge.correctTokens)) {
           base.answerKind = "tokens";
           base.tokens = challenge.correctTokens.map(cleanText);
@@ -629,9 +709,19 @@
             PAIR_KEYS.match.left,
             PAIR_KEYS.match.right
           );
-        } else if (typeof challenge.prompt === "string") {
-          base.answerKind = "text";
-          base.primaryText = cleanText(challenge.prompt);
+        } else {
+          const fallback = extractStructuredFallback(challenge);
+          if (fallback) {
+            base.answerKind = fallback.kind;
+            base.primaryText = fallback.primaryText || null;
+            base.tokens = fallback.tokens || [];
+          } else {
+            const keys = Object.keys(challenge)
+              .filter((k) => typeof challenge[k] !== "function" && k !== "metadata")
+              .slice(0, 10)
+              .join(", ");
+            base.note = `Unrecognized format (${rawType || "unknown"}). Keys: ${keys}`;
+          }
         }
         break;
       }

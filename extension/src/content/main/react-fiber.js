@@ -57,21 +57,48 @@
 
   function choiceTextFromValue(choice) {
     if (typeof choice === "string") return cleanText(choice);
+    if (typeof choice === "number" && Number.isFinite(choice)) return String(choice);
     if (!choice || typeof choice !== "object") return "";
+
+    if (
+      typeof choice.numerator === "number" &&
+      typeof choice.denominator === "number"
+    ) {
+      return `${choice.numerator}/${choice.denominator}`;
+    }
+    if (typeof choice.hours === "number" && typeof choice.minutes === "number") {
+      return `${choice.hours}:${String(choice.minutes).padStart(2, "0")}`;
+    }
+    if (typeof choice.from === "string" && typeof choice.to === "string") {
+      return choice.san ? `${choice.san} (${choice.from} → ${choice.to})` : `${choice.from} → ${choice.to}`;
+    }
+
     for (const key of [
       "text",
       "phrase",
       "value",
+      "number",
       "word",
       "token",
       "character",
       "learningToken",
       "transliteration",
       "tts",
-      "prompt"
+      "prompt",
+      "latex",
+      "displayText",
+      "label",
+      "title",
+      "san",
+      "move",
+      "uci"
     ]) {
-      if (typeof choice[key] === "string" && choice[key].trim()) {
-        return cleanText(choice[key]);
+      const val = choice[key];
+      if (typeof val === "string" && val.trim()) {
+        return cleanText(val);
+      }
+      if (typeof val === "number" && Number.isFinite(val)) {
+        return String(val);
       }
     }
     return "";

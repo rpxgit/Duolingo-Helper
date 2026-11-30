@@ -176,6 +176,7 @@
 
     const storyBtn = findStoryContinueControl();
     if (storyBtn) {
+      if (ns.stories?.readStorySolution?.()) return null;
       return {
         el: storyBtn,
         key: storyBtn.getAttribute("data-test") || "story-continue",

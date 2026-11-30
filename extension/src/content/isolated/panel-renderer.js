@@ -1,0 +1,120 @@
+(() => {
+  const ns = (globalThis.__duolingoHelperPanel = globalThis.__duolingoHelperPanel || {});
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function getCopyableText(state) {
+    if (state.article && state.primaryText) return `${state.article} ${state.primaryText}`;
+    if (state.primaryText) return state.primaryText;
+    if (state.tokens?.length) return state.tokens.join(" ");
+    if (state.blanks?.length) return state.blanks.join(" ");
+    if (state.choices?.length) return state.choices.map((c) => c.text).join(", ");
+    if (state.pairs?.length) return state.pairs.map((p) => `${p.left} -> ${p.right}`).join("\n");
+    return "";
+  }
+
+  function renderAnswerContent(container, state) {
+    if (state.status === "idle") {
+      container.appendChild(el("div", "dh-note", state.note || "Start a Duolingo lesson to see answers here."));
+      return;
+    }
+
+    if (state.prompt && state.prompt !== state.primaryText && state.answerKind !== "speak") {
+      const promptWrap = el("div");
+      promptWrap.appendChild(el("div", "dh-section-label", "Prompt"));
+      promptWrap.appendChild(el("div", "dh-note", state.prompt));
+      container.appendChild(promptWrap);
+    }
+
+    if (state.answerKind === "choices" && state.choices?.length) {
+      const list = el("div", "dh-choice-list");
+      for (const item of state.choices) {
+        const row = el("div", "dh-choice-item");
+        row.appendChild(el("span", "dh-choice-num", `#${item.index}`));
+        row.appendChild(el("span", "dh-choice-text", item.text));
+        list.appendChild(row);
+      }
+      container.appendChild(list);
+    } else if (state.answerKind === "tokens") {
+      if (state.primaryText) {
+        container.appendChild(el("div", "dh-main-box", state.primaryText));
+      }
+      if (state.tokens?.length) {
+        container.appendChild(el("div", "dh-section-label", "Word order"));
+        const wrap = el("div", "dh-tokens");
+        state.tokens.forEach((tok, idx) => {
+          const chip = el("span", "dh-token");
+          chip.appendChild(el("span", "dh-token-idx", `${idx + 1}.`));
+          chip.appendChild(document.createTextNode(tok));
+          wrap.appendChild(chip);
+        });
+        container.appendChild(wrap);
+      }
+    } else if (state.answerKind === "name") {
+      const box = el("div", "dh-main-box");
+      const row = el("div", "dh-article-row");
+      if (state.article) {
+        row.appendChild(el("span", "dh-article-pill", state.article));
+      }
+      row.appendChild(document.createTextNode(state.primaryText || ""));
+      box.appendChild(row);
+      container.appendChild(box);
+    } else if (state.answerKind === "blanks") {
+      if (state.blanks?.length) {
+        container.appendChild(el("div", "dh-section-label", "Fill in"));
+        const wrap = el("div", "dh-tokens");
+        state.blanks.forEach((blank, idx) => {
+          const chip = el("span", "dh-token");
+          if (state.blanks.length > 1) {
+            chip.appendChild(el("span", "dh-token-idx", `${idx + 1}.`));
+          }
+          chip.appendChild(document.createTextNode(blank));
+          wrap.appendChild(chip);
+        });
+        container.appendChild(wrap);
+      }
+      if (state.primaryText) {
+        container.appendChild(el("div", "dh-section-label", "Full sentence"));
+        container.appendChild(el("div", "dh-main-box", state.primaryText));
+      }
+    } else if (state.answerKind === "pairs" && state.pairs?.length) {
+      const list = el("div", "dh-pair-list");
+      for (const pair of state.pairs) {
+        const row = el("div", "dh-pair-row");
+        row.appendChild(el("span", "", pair.left));
+        row.appendChild(el("span", "dh-pair-arrow", "→"));
+        row.appendChild(el("span", "", pair.right));
+        list.appendChild(row);
+      }
+      container.appendChild(list);
+    } else if (state.primaryText) {
+      container.appendChild(el("div", "dh-main-box", state.primaryText));
+    } else {
+      container.appendChild(el("div", "dh-note", "No solution fields detected for this screen yet."));
+    }
+
+    if (state.alternatives?.length) {
+      const alts = el("div", "dh-alts");
+      alts.appendChild(el("div", "dh-section-label", "Also accepted"));
+      for (const alt of state.alternatives) {
+        alts.appendChild(el("div", "", `• ${alt}`));
+      }
+      container.appendChild(alts);
+    }
+
+    if (state.note) {
+      container.appendChild(el("div", "dh-note", state.note));
+    }
+  }
+
+  ns.renderer = {
+    el,
+    getCopyableText,
+    renderAnswerContent
+  };
+})();

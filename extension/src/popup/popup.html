@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Duolingo Helper</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header class="header">
+        <img class="logo" src="/icons/icon-48.png" alt="" />
+        <div>
+          <h1 class="title">Duolingo Helper</h1>
+          <p class="subtitle">Side answers so you can choose yourself</p>
+        </div>
+      </header>
+
+      <section class="card">
+        <label class="toggle-row">
+          <div>
+            <div class="label">Show side panel</div>
+            <div class="hint">Display the floating answer box on Duolingo</div>
+          </div>
+          <input type="checkbox" id="opt-enabled" />
+        </label>
+
+        <label class="toggle-row">
+          <div>
+            <div class="label">Peek mode (blur answers)</div>
+            <div class="hint">Hide answers until you hover or click to reveal</div>
+          </div>
+          <input type="checkbox" id="opt-blur" />
+        </label>
+
+        <label class="toggle-row">
+          <div>
+            <div class="label">Show during non-lesson pages</div>
+            <div class="hint">Keep a compact status card on the Learn tree</div>
+          </div>
+          <input type="checkbox" id="opt-show-idle" />
+        </label>
+      </section>
+
+      <section class="card">
+        <div class="field-row">
+          <label class="label" for="opt-dock">Panel side</label>
+          <select id="opt-dock">
+            <option value="right">Right</option>
+            <option value="left">Left</option>
+          </select>
+        </div>
+
+        <div class="field-row">
+          <label class="label" for="opt-theme">Theme</label>
+          <select id="opt-theme">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>Shortcut: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd></span>
+        <button type="button" id="reset-pos" class="link-btn">Reset position</button>
+      </footer>
+    </main>
+    <script src="/src/shared/config.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

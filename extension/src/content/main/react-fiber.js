@@ -1,0 +1,87 @@
+(() => {
+  const ns = (window.__duolingoHelperInternal = window.__duolingoHelperInternal || {});
+
+  function cleanText(text) {
+    return String(text ?? "").replace(/\s+/g, " ").trim();
+  }
+
+  function getReactFiber(el) {
+    if (!el) return null;
+    const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
+    return key ? el[key] : null;
+  }
+
+  /**
+   * Walks to the HostRoot and replays the path down `stateNode.current` so we
+   * always inspect the live committed fiber rather than a stale alternate copy.
+   */
+  function getCommittedFiber(el) {
+    const fiber = getReactFiber(el);
+    if (!fiber) return null;
+
+    const path = [];
+    let root = fiber;
+    for (let i = 0; root.return && i < 128; i++) {
+      path.push(root);
+      root = root.return;
+    }
+
+    const currentRoot = root.stateNode?.current;
+    if (root.return || !currentRoot) return fiber;
+    if (currentRoot !== root && currentRoot !== root.alternate) return fiber;
+
+    let curr = currentRoot;
+    for (let i = path.length - 1; i >= 0; i--) {
+      const target = path[i];
+      let child = curr.child;
+      let steps = 0;
+      while (child && steps < 2048 && child !== target && child !== target.alternate) {
+        child = child.sibling;
+        steps++;
+      }
+      if (!child || (child !== target && child !== target.alternate)) return fiber;
+      curr = child;
+    }
+    return curr;
+  }
+
+  function findInReturnChain(fiber, predicate, maxDepth = 55) {
+    let curr = fiber;
+    for (let i = 0; curr && i < maxDepth; i++) {
+      const val = predicate(curr);
+      if (val !== undefined) return val;
+      curr = curr.return || null;
+    }
+    return undefined;
+  }
+
+  function choiceTextFromValue(choice) {
+    if (typeof choice === "string") return cleanText(choice);
+    if (!choice || typeof choice !== "object") return "";
+    for (const key of [
+      "text",
+      "phrase",
+      "value",
+      "word",
+      "token",
+      "character",
+      "learningToken",
+      "transliteration",
+      "tts",
+      "prompt"
+    ]) {
+      if (typeof choice[key] === "string" && choice[key].trim()) {
+        return cleanText(choice[key]);
+      }
+    }
+    return "";
+  }
+
+  ns.fiber = {
+    cleanText,
+    getReactFiber,
+    getCommittedFiber,
+    findInReturnChain,
+    choiceTextFromValue
+  };
+})();

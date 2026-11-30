@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "Duolingo Helper",
+  "version": "1.1.0",
+  "description": "Displays Duolingo challenge answers and hints in a floating side panel so you can choose yourself without losing hearts.",
+  "permissions": ["storage", "scripting"],
+  "host_permissions": ["*://*.duolingo.com/*"],
+  "background": {
+    "service_worker": "src/background/service-worker.js"
+  },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "Duolingo Helper",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.duolingo.com/*"],
+      "js": [
+        "src/content/main/react-fiber.js",
+        "src/content/main/challenge-extractors.js",
+        "src/content/main/story-extractors.js",
+        "src/content/main/page-reader.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://*.duolingo.com/*"],
+      "js": [
+        "src/shared/config.js",
+        "src/content/isolated/panel-styles.js",
+        "src/content/isolated/panel-renderer.js",
+        "src/content/isolated/side-panel.js"
+      ],
+      "world": "ISOLATED",
+      "run_at": "document_idle"
+    }
+  ]
+}

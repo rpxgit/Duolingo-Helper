@@ -33,7 +33,7 @@ A lightweight Chrome & Brave Manifest V3 extension that displays Duolingo challe
 
 1. Clone or download this repository:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/Duolingo-Helper.git
+   git clone https://github.com/rpxgit/Duolingo-Helper.git
    ```
 2. Open `brave://extensions` (or `chrome://extensions`).
 3. Enable **Developer mode** in the top-right corner.

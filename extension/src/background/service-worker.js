@@ -17,23 +17,22 @@ const ISOLATED_SCRIPTS = [
 async function injectOpenDuolingoTabs() {
   try {
     const tabs = await chrome.tabs.query({ url: "*://*.duolingo.com/*" });
-    for (const tab of tabs) {
-      if (tab.id == null) continue;
-      try {
-        await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          world: "MAIN",
-          files: MAIN_SCRIPTS
-        });
-        await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          world: "ISOLATED",
-          files: ISOLATED_SCRIPTS
-        });
-      } catch {
-        // Skip tabs that cannot be scripted (e.g. discarded or restricted).
-      }
-    }
+    await Promise.allSettled(
+      tabs
+        .filter((tab) => tab.id != null)
+        .map(async (tab) => {
+          await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            world: "MAIN",
+            files: MAIN_SCRIPTS
+          });
+          await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            world: "ISOLATED",
+            files: ISOLATED_SCRIPTS
+          });
+        })
+    );
   } catch {
     // Ignore query errors when no matching tabs exist.
   }

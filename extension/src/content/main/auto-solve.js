@@ -502,8 +502,8 @@
           return ok;
         }
 
-        const numericInput = document.querySelector(
-          'input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"]'
+        const scalarInput = document.querySelector(
+          'input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"], input[data-test="challenge-text-input"], textarea[data-test="challenge-translate-input"], [data-test="challenge-text-input"] input, [data-test="challenge-translate-input"] textarea, input[type="text"], textarea'
         );
         const blob = parseBlobValue(challenge.challengeBlob);
         const deep = blob ? extractDeepSolution(blob, { isChess: false }) : null;
@@ -523,8 +523,8 @@
           challenge.correctAnswer ??
           challenge.expectedValue ??
           challenge.answer;
-        if (numericInput && (typeof scalar === "string" || typeof scalar === "number")) {
-          fillTextControl(numericInput, String(scalar));
+        if (scalarInput && (typeof scalar === "string" || typeof scalar === "number")) {
+          fillTextControl(scalarInput, String(scalar));
           await clickCheckIfReady();
           return true;
         }
@@ -533,28 +533,49 @@
     }
   }
 
+  function filterStoryControls(nodes) {
+    return nodes
+      .map(toButtonControl)
+      .filter((btn, i, arr) => btn && arr.indexOf(btn) === i && isSafeControl(btn));
+  }
+
   function findStoryCandidates() {
+    const wordBank = document.querySelector('[data-test="word-bank"]');
+    if (wordBank) {
+      const bankControls = filterStoryControls(
+        Array.from(
+          wordBank.querySelectorAll(
+            '[data-test="stories-choice"], [data-test$="challenge-tap-token"], [data-test*="tap-token"], button, [role="radio"], [role="option"], [role="button"]'
+          )
+        )
+      );
+      if (bankControls.length > 0) return bankControls.reverse();
+    }
+
     const storyEls = Array.from(document.querySelectorAll('[data-test*="stories-element"]'));
     const latestEl = storyEls[storyEls.length - 1];
-    const scope = document.querySelector('[data-test="word-bank"]') || latestEl || document;
+    if (latestEl) {
+      const explicitChoices = filterStoryControls(
+        Array.from(
+          latestEl.querySelectorAll(
+            '[data-test="stories-choice"], [data-test$="challenge-tap-token"], [data-test*="tap-token"], [role="radio"], [role="option"]'
+          )
+        )
+      );
+      if (explicitChoices.length > 0) return explicitChoices.reverse();
 
-    const raw = Array.from(
-      scope.querySelectorAll(
-        '[data-test="stories-choice"], [data-test$="challenge-tap-token"], [data-test*="tap-token"], button, [role="radio"], [role="option"], [role="button"]'
+      const latestControls = filterStoryControls(
+        Array.from(latestEl.querySelectorAll('button, [role="button"]'))
+      );
+      if (latestControls.length >= 2) return latestControls.reverse();
+    }
+
+    const all = Array.from(
+      document.querySelectorAll(
+        '[data-test="stories-choice"], [data-test="word-bank"] [data-test*="tap-token"], [data-test="word-bank"] button, [data-test*="stories-element"] [data-test*="tap-token"], [data-test*="stories-element"] button, [role="radio"], [role="option"]'
       )
     );
-    const all = raw.length > 0
-      ? raw
-      : Array.from(
-          document.querySelectorAll(
-            '[data-test="stories-choice"], [data-test="word-bank"] button, [data-test*="stories-element"] button, [role="radio"], [role="option"]'
-          )
-        );
-
-    return all
-      .map(toButtonControl)
-      .filter((btn, i, arr) => btn && arr.indexOf(btn) === i && isSafeControl(btn))
-      .reverse();
+    return filterStoryControls(all).reverse();
   }
 
   async function solveStory(story, isCancelled) {
@@ -657,7 +678,7 @@
       if (props && !status && !hasActiveChallengeUi()) return;
 
       const sig = currentChallengeSig(props, story);
-      if (!sig || (sig === lastSolvedSig && now - lastAttemptAt < 4000)) return;
+      if (!sig || (sig === lastSolvedSig && now - lastAttemptAt < 8000)) return;
 
       solving = true;
       lastAttemptAt = now;
@@ -679,6 +700,7 @@
         }
       } finally {
         solving = false;
+        lastAttemptAt = Date.now();
       }
     }
 

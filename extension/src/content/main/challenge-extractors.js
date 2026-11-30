@@ -200,7 +200,7 @@
 
       items.push({
         el: btn,
-        dt: btn.getAttribute("data-test") || "",
+        dt: btn.getAttribute("data-test") || raw.getAttribute("data-test") || "",
         text,
         rawText,
         x: rect.left + rect.width / 2,

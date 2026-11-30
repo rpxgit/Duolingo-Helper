@@ -137,7 +137,7 @@
   function hasActiveChallengeUi() {
     return Boolean(
       document.querySelector(
-        '[data-test="challenge-header"], [data-test*="challenge-choice"], [data-test="challenge-translate-input"], [data-test="challenge-text-input"], [data-test="word-bank"]'
+        '[data-test="challenge-header"], [data-test*="challenge"], [data-test="word-bank"], input:not([type="hidden"]), textarea, [contenteditable="true"]'
       )
     );
   }

@@ -29,8 +29,16 @@ A lightweight Chrome & Brave Manifest V3 extension that displays Duolingo challe
   - **Fill-in-the-Blank / Cloze / Reverse Translation:** Individual blank values plus the complete sentence.
   - **Matching Pairs & Listen-Match:** Paired items with numbered left/right side badges (`#1`, `#2`, …) sorted by top-to-bottom tile position (including audio tiles in `listenMatch`).
   - **Article + Noun (`name`):** Highlights the article badge separately from the noun.
-  - **Listening, Speaking, Character Trace & Stories:** Extracts prompts, stroke counts, and story answers.
+  - **Listening, Speaking & Character Trace:** Extracts prompts and stroke counts.
+  - **Stories & Podcast Questions:** Detects story/podcast prompts, interactive choices (`stories-choice`), word-bank tokens, and automatic **Continue** steps.
+  - **Math & Chess Courses:** Parses nested `challengeBlob` payloads (choice questions and numeric/text answers) as well as `chessPuzzleInfo` / `fen` turn and move notation in the panel.
 - **Shadow DOM Floating Panel:** Style-isolated UI with a mode switcher (`⚡ Speed` / `📖 Study`), draggable header, Left/Right docking, collapsible pill, one-click **Copy**, and Light / Dark / System themes.
+
+## Multiple Tabs
+
+- **Supported per tab:** Each open `duolingo.com` tab runs its own independent React fiber reader, DOM automator (`MAIN` world), and floating Shadow DOM panel (`ISOLATED` world), and installing/reloading the extension injects all open Duolingo tabs concurrently.
+- **Shared settings sync:** Preferences (`dh_settings_v2` in `chrome.storage.local` — mode, Auto-answer, delay, docked side, collapsed state, panel coordinates, and theme) sync across every open Duolingo tab and the toolbar popup via `chrome.storage.onChanged`. Changing Speed/Study mode or pausing Auto-answer updates all tabs together.
+- **Background tab throttling:** Chromium throttles background timers (`setInterval`, `requestAnimationFrame`, and `sleep` delays) in inactive tabs, so background tabs run more slowly until focused.
 
 ## Installation (Chrome / Brave)
 

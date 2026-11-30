@@ -23,12 +23,20 @@
     "PARTIAL_XP_DUO"
   ]);
 
+  const CONTINUE_TEXT_RE = /^(continue|next|got it|let'?s go)$/i;
+
   const UPSELL_TEXT_RE =
     /free\s+(month|week|trial|days?)|for\s+free|start\s+my|try\s+(super|max|plus|it|\d)|get\s+(super|max|plus)|subscribe|upgrade|\bbuy\b|purchase|unlock|claim/i;
   const UPSELL_DATA_TEST_RE =
     /plus-continue|legendary-paywall|purchase|subscribe|checkout|free-trial|start-trial/i;
 
-  function isSafeControl(el) {
+  function toButtonControl(el) {
+    if (!el) return null;
+    return el.closest('button, [role="button"], a[href]') || el;
+  }
+
+  function isSafeControl(rawEl) {
+    const el = toButtonControl(rawEl);
     if (!el || !el.isConnected) return false;
     if (el.getClientRects().length === 0) return false;
     if (el.disabled || el.getAttribute("aria-disabled") === "true") return false;
@@ -54,10 +62,10 @@
         const status = findInReturnChain(
           fiber,
           (f) => {
-            const s = f.memoizedProps?.player?.status;
+            const s = f.memoizedProps?.player?.status ?? f.pendingProps?.player?.status;
             return typeof s === "string" ? s : undefined;
           },
-          60
+          120
         );
         if (status) return status;
       }
@@ -74,7 +82,7 @@
       '[data-test="legendary-session-end-continue"]'
     ];
     for (const sel of selectors) {
-      const candidate = document.querySelector(sel);
+      const candidate = toButtonControl(document.querySelector(sel));
       if (isSafeControl(candidate)) return candidate;
     }
 
@@ -86,32 +94,66 @@
     );
   }
 
+  function findMaybeLaterButton() {
+    const buttons = Array.from(document.querySelectorAll('button, [role="button"]'));
+    const hasLinkedInCta = buttons.some(
+      (btn) => isSafeControl(btn) && /^add to linkedin$/i.test(cleanText(btn.textContent))
+    );
+    if (!hasLinkedInCta) return null;
+    return (
+      buttons.find(
+        (btn) => isSafeControl(btn) && /^maybe later$/i.test(cleanText(btn.textContent))
+      ) || null
+    );
+  }
+
   function findStoryContinueControl() {
-    const btn =
+    const btn = toButtonControl(
       document.querySelector('[data-test="stories-player-continue"]') ||
-      document.querySelector('[data-test="stories-player-done"]');
+        document.querySelector('[data-test="stories-player-done"]')
+    );
     return isSafeControl(btn) ? btn : null;
   }
 
-  function isInActiveSession() {
-    return !/^\/learn(?:\/|$)/.test(location.pathname);
+  function isOnLearnTree() {
+    if (/^\/learn(?:\/|$)/.test(location.pathname)) {
+      return !document.querySelector('[data-test="player-next"], [data-test="stories-player-continue"]');
+    }
+    return false;
+  }
+
+  function hasActiveChallengeUi() {
+    return Boolean(
+      document.querySelector(
+        '[data-test="challenge-header"], [data-test*="challenge-choice"], [data-test="challenge-translate-input"], [data-test="challenge-text-input"], [data-test="word-bank"]'
+      )
+    );
   }
 
   function findEligibleNextTarget() {
-    if (!isInActiveSession()) return null;
+    if (isOnLearnTree()) return null;
 
-    const noThanks = document.querySelector('[data-test="plus-no-thanks"]');
-    if (isSafeControl(noThanks)) return { el: noThanks, minDelay: 250 };
+    const noThanks = toButtonControl(document.querySelector('[data-test="plus-no-thanks"]'));
+    if (isSafeControl(noThanks)) return { el: noThanks, key: "plus-no-thanks", minDelay: 250 };
+
+    const maybeLater = findMaybeLaterButton();
+    if (maybeLater) return { el: maybeLater, key: "maybe-later", minDelay: 250 };
 
     const status = getPlayerStatus();
     if (status) {
       if (!AUTO_CLICK_STATUSES.has(status)) return null;
       const btn = findContinueControl();
-      return btn ? { el: btn, minDelay: 0 } : null;
+      return btn ? { el: btn, key: `status:${status}:${btn.getAttribute("data-test") || "btn"}`, minDelay: 0 } : null;
     }
 
     const storyBtn = findStoryContinueControl();
-    if (storyBtn) return { el: storyBtn, minDelay: 450 };
+    if (storyBtn) {
+      return {
+        el: storyBtn,
+        key: storyBtn.getAttribute("data-test") || "story-continue",
+        minDelay: 450
+      };
+    }
 
     const hasFeedbackBanner = Boolean(
       document.querySelector(
@@ -120,7 +162,19 @@
     );
     if (hasFeedbackBanner) {
       const btn = findContinueControl();
-      return btn ? { el: btn, minDelay: 0 } : null;
+      return btn ? { el: btn, key: `blame:${btn.getAttribute("data-test") || "btn"}`, minDelay: 0 } : null;
+    }
+
+    const playerNext = toButtonControl(document.querySelector('[data-test="player-next"]'));
+    if (isSafeControl(playerNext) && CONTINUE_TEXT_RE.test(cleanText(playerNext.textContent))) {
+      return { el: playerNext, key: `player-next:${cleanText(playerNext.textContent)}`, minDelay: 0 };
+    }
+
+    if (!hasActiveChallengeUi()) {
+      const btn = findContinueControl();
+      if (btn && CONTINUE_TEXT_RE.test(cleanText(btn.textContent))) {
+        return { el: btn, key: `non-challenge:${btn.getAttribute("data-test") || "continue"}`, minDelay: 150 };
+      }
     }
 
     return null;
@@ -128,23 +182,21 @@
 
   function createAutoAdvanceController() {
     let config = {
-      ready: false,
       enabled: true,
       mode: "speed",
       autoNextDelayMs: 350
     };
-    let pendingTarget = null;
+    let pendingKey = null;
     let pendingSince = 0;
     let lastClickAt = 0;
 
     function resetPending() {
-      pendingTarget = null;
+      pendingKey = null;
       pendingSince = 0;
     }
 
     function updateConfig(next) {
       config = {
-        ready: true,
         enabled: next.enabled !== false,
         mode: next.mode === "study" ? "study" : "speed",
         autoNextDelayMs: Number.isFinite(Number(next.autoNextDelayMs))
@@ -157,7 +209,7 @@
     }
 
     function tick() {
-      if (!config.ready || !config.enabled || config.mode !== "speed") return;
+      if (!config.enabled || config.mode !== "speed") return;
 
       const now = Date.now();
       if (now - lastClickAt < 650) return;
@@ -168,8 +220,8 @@
         return;
       }
 
-      if (candidate.el !== pendingTarget) {
-        pendingTarget = candidate.el;
+      if (candidate.key !== pendingKey) {
+        pendingKey = candidate.key;
         pendingSince = now;
         return;
       }

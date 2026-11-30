@@ -45,7 +45,7 @@
     return curr;
   }
 
-  function findInReturnChain(fiber, predicate, maxDepth = 55) {
+  function findInReturnChain(fiber, predicate, maxDepth = 120) {
     let curr = fiber;
     for (let i = 0; curr && i < maxDepth; i++) {
       const val = predicate(curr);

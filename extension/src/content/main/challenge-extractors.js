@@ -37,7 +37,8 @@
     listenMatch: "Listen & Match",
     speak: "Speak",
     characterTrace: "Trace Character",
-    characterWrite: "Write Character"
+    characterWrite: "Write Character",
+    mathChallengeBlob: "Math Challenge"
   };
 
   const CHOICE_SELECTORS = [
@@ -422,6 +423,9 @@
     "correctAnswer",
     "expectedValue",
     "targetValue",
+    "expectedAnswer",
+    "correctExpression",
+    "correctOption",
     "solution",
     "answer",
     "result",
@@ -436,46 +440,207 @@
     "line",
     "correctSquares",
     "correctValues",
-    "correctAnswers"
+    "correctAnswers",
+    "acceptedAnswers",
+    "validAnswers"
   ];
 
-  function extractStructuredFallback(challenge) {
-    const direct = choiceTextFromValue(challenge);
-    if (direct) return { kind: "text", primaryText: direct };
+  const SKIP_WALK_KEYS = new Set([
+    "trackingMetadata",
+    "latexColorConfig",
+    "metadata",
+    "analytics",
+    "audio",
+    "svg",
+    "style",
+    "colors",
+    "theme"
+  ]);
 
-    for (const key of FALLBACK_SCALAR_KEYS) {
-      const val = challenge[key];
-      if (val === undefined || val === null) continue;
-      const text = choiceTextFromValue(val);
-      if (text) return { kind: "text", primaryText: text };
-      if (Array.isArray(val)) {
-        const list = val.map(choiceTextFromValue).filter(Boolean);
-        if (list.length > 0) return { kind: "tokens", tokens: list, primaryText: list.join(" · ") };
+  function parseBlobValue(raw) {
+    if (!raw) return null;
+    if (typeof raw === "object") return raw;
+    if (typeof raw !== "string") return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try {
+        return JSON.parse(trimmed);
+      } catch {
+        return null;
       }
     }
 
-    for (const key of FALLBACK_ARRAY_KEYS) {
-      const val = challenge[key];
-      if (!Array.isArray(val) || val.length === 0) continue;
-      const list = val.map(choiceTextFromValue).filter(Boolean);
-      if (list.length > 0) {
-        const sep = /move|pv|line/i.test(key) ? " → " : " · ";
-        return { kind: "tokens", tokens: list, primaryText: list.join(sep) };
+    try {
+      const decoded = atob(trimmed).trim();
+      if (decoded.startsWith("{") || decoded.startsWith("[")) {
+        return JSON.parse(decoded);
       }
+    } catch {
+      // Not base64 JSON.
     }
+    return null;
+  }
 
-    for (const [k, v] of Object.entries(challenge)) {
-      if (!/^(correct|expected|solution|best|target|answer)/i.test(k)) continue;
-      if (/correctness|isCorrect|tracking|analytics|hint|explanation|solutions/i.test(k)) continue;
-      const text = choiceTextFromValue(v);
-      if (text) return { kind: "text", primaryText: text };
-      if (Array.isArray(v) && v.length > 0) {
-        const list = v.map(choiceTextFromValue).filter(Boolean);
-        if (list.length > 0) return { kind: "tokens", tokens: list, primaryText: list.join(" · ") };
+  function formatChessMove(val) {
+    if (typeof val === "string" && /^[a-h][1-8][a-h][1-8][qrbn]?$/i.test(val.trim())) {
+      const s = val.trim();
+      return `${s.slice(0, 2)} → ${s.slice(2, 4)}${s.length > 4 ? `=${s.slice(4).toUpperCase()}` : ""}`;
+    }
+    return choiceTextFromValue(val);
+  }
+
+  function formatFenTurn(fen) {
+    if (typeof fen !== "string") return null;
+    const parts = fen.trim().split(/\s+/);
+    if (parts[1] === "w") return "White to move";
+    if (parts[1] === "b") return "Black to move";
+    return null;
+  }
+
+  function extractDeepSolution(node, options = {}, visited = new WeakSet(), depth = 0) {
+    if (!node || typeof node !== "object" || depth > 6) return null;
+    if (visited.has(node)) return null;
+    visited.add(node);
+
+    const isChess = Boolean(options.isChess);
+    const fmt = (v) => (isChess ? formatChessMove(v) : choiceTextFromValue(v));
+
+    if (!Array.isArray(node)) {
+      const direct = fmt(node);
+      if (direct && ("numerator" in node || "hours" in node || ("from" in node && "to" in node))) {
+        return { kind: "text", primaryText: direct };
+      }
+
+      if (typeof node.correctIndex === "number" || Array.isArray(node.correctIndices)) {
+        const indices =
+          typeof node.correctIndex === "number" ? [node.correctIndex] : node.correctIndices;
+        const pool = Array.isArray(node.choices)
+          ? node.choices
+          : Array.isArray(node.options)
+            ? node.options
+            : [];
+        if (pool.length > 0) {
+          const choices = indices
+            .filter((i) => typeof i === "number" && i >= 0)
+            .map((i) => ({ index: i + 1, text: fmt(pool[i]) || `Choice #${i + 1}` }));
+          if (choices.length > 0) return { kind: "choices", choices };
+        }
+        return { kind: "choices", indices };
+      }
+
+      if (typeof node.correctAnswerIndex === "number") {
+        const pool = Array.isArray(node.answers)
+          ? node.answers
+          : Array.isArray(node.choices)
+            ? node.choices
+            : Array.isArray(node.options)
+              ? node.options
+              : [];
+        const picked = fmt(pool[node.correctAnswerIndex]);
+        if (picked) {
+          return {
+            kind: "choices",
+            choices: [{ index: node.correctAnswerIndex + 1, text: picked }]
+          };
+        }
+      }
+
+      for (const poolKey of ["choices", "options", "answers", "cards"]) {
+        const pool = node[poolKey];
+        if (!Array.isArray(pool) || pool.length === 0) continue;
+        const matched = [];
+        pool.forEach((item, idx) => {
+          if (item && typeof item === "object" && (item.isCorrect === true || item.correct === true || item.isAnswer === true)) {
+            matched.push({ index: idx + 1, text: fmt(item) || `Choice #${idx + 1}` });
+          }
+        });
+        if (matched.length > 0) return { kind: "choices", choices: matched };
+      }
+
+      for (const key of FALLBACK_SCALAR_KEYS) {
+        const val = node[key];
+        if (val === undefined || val === null) continue;
+        const text = fmt(val);
+        if (text) return { kind: "text", primaryText: text };
+        if (Array.isArray(val) && val.length > 0) {
+          const list = val.map(fmt).filter(Boolean);
+          if (list.length > 0) {
+            return {
+              kind: "tokens",
+              tokens: list,
+              primaryText: list.join(isChess ? " → " : " · ")
+            };
+          }
+        }
+      }
+
+      const arrayKeys = isChess ? [...FALLBACK_ARRAY_KEYS, "moves"] : FALLBACK_ARRAY_KEYS;
+      for (const key of arrayKeys) {
+        const val = node[key];
+        if (!Array.isArray(val) || val.length === 0) continue;
+        const list = val.map(fmt).filter(Boolean);
+        if (list.length > 0) {
+          const sep = isChess || /move|pv|line/i.test(key) ? " → " : " · ";
+          return { kind: "tokens", tokens: list, primaryText: list.join(sep) };
+        }
+      }
+
+      for (const [k, v] of Object.entries(node)) {
+        if (!/^(correct|expected|solution|best|target|answer|valid)/i.test(k)) continue;
+        if (/correctness|isCorrect|tracking|analytics|hint|explanation|solutions/i.test(k)) continue;
+        const text = fmt(v);
+        if (text) return { kind: "text", primaryText: text };
+        if (Array.isArray(v) && v.length > 0) {
+          const list = v.map(fmt).filter(Boolean);
+          if (list.length > 0) {
+            return { kind: "tokens", tokens: list, primaryText: list.join(isChess ? " → " : " · ") };
+          }
+        }
+      }
+
+      for (const [k, v] of Object.entries(node)) {
+        if (SKIP_WALK_KEYS.has(k) || !v || typeof v !== "object") continue;
+        const nested = extractDeepSolution(v, options, visited, depth + 1);
+        if (nested) return nested;
+      }
+    } else {
+      for (const item of node) {
+        if (!item || typeof item !== "object") continue;
+        const nested = extractDeepSolution(item, options, visited, depth + 1);
+        if (nested) return nested;
       }
     }
 
     return null;
+  }
+
+  function describeShape(obj, maxDepth = 2, depth = 0) {
+    if (!obj || typeof obj !== "object") return typeof obj;
+    if (Array.isArray(obj)) {
+      const sample = obj.length > 0 && typeof obj[0] === "object" && depth < maxDepth
+        ? describeShape(obj[0], maxDepth, depth + 1)
+        : typeof obj[0];
+      return `[${obj.length}: ${sample}]`;
+    }
+    const entries = Object.keys(obj)
+      .filter((k) => !SKIP_WALK_KEYS.has(k) && typeof obj[k] !== "function")
+      .slice(0, 10)
+      .map((k) => {
+        const v = obj[k];
+        if (depth < maxDepth && v && typeof v === "object") {
+          return `${k}${Array.isArray(v) ? describeShape(v, maxDepth, depth + 1) : `{${Object.keys(v).slice(0, 6).join(",")}}`}`;
+        }
+        return k;
+      });
+    return entries.join(", ");
+  }
+
+  function extractStructuredFallback(challenge) {
+    return extractDeepSolution(challenge, {
+      isChess: Boolean(challenge.chessPuzzleInfo || challenge.fen)
+    });
   }
 
   function buildStandardSolution(props) {
@@ -483,12 +648,18 @@
     const rawType = challenge.type;
     const type = normalizeType(rawType);
     const toggleState = props.challengeToggleState || {};
+    const isChess = Boolean(challenge.chessPuzzleInfo || challenge.fen);
 
     const base = {
       status: "challenge",
       type: rawType,
-      label: formatLabel(rawType),
-      prompt: typeof challenge.prompt === "string" ? cleanText(challenge.prompt) : null,
+      label: isChess && rawType === "normal" ? "Chess Puzzle" : formatLabel(rawType),
+      prompt:
+        typeof challenge.prompt === "string"
+          ? cleanText(challenge.prompt)
+          : isChess
+            ? formatFenTurn(challenge.fen)
+            : null,
       answerKind: "unknown",
       primaryText: null,
       alternatives: [],
@@ -710,17 +881,31 @@
             PAIR_KEYS.match.right
           );
         } else {
-          const fallback = extractStructuredFallback(challenge);
+          const parsedBlob = parseBlobValue(challenge.challengeBlob);
+          const parsedChess = parseBlobValue(challenge.chessPuzzleInfo);
+          const fallback =
+            (parsedBlob && extractDeepSolution(parsedBlob, { isChess: false })) ||
+            (parsedChess && extractDeepSolution(parsedChess, { isChess: true })) ||
+            extractStructuredFallback(challenge);
+
           if (fallback) {
             base.answerKind = fallback.kind;
             base.primaryText = fallback.primaryText || null;
             base.tokens = fallback.tokens || [];
+            if (fallback.choices) {
+              base.choices = fallback.choices;
+            } else if (fallback.indices) {
+              base.choices = resolveChoices(fallback.indices, challenge, CHOICE_SELECTORS);
+            }
           } else {
-            const keys = Object.keys(challenge)
-              .filter((k) => typeof challenge[k] !== "function" && k !== "metadata")
-              .slice(0, 10)
-              .join(", ");
-            base.note = `Unrecognized format (${rawType || "unknown"}). Keys: ${keys}`;
+            const detailSource = parsedBlob || parsedChess || challenge;
+            const detailName = parsedBlob
+              ? "challengeBlob"
+              : parsedChess
+                ? "chessPuzzleInfo"
+                : rawType || "unknown";
+            const shape = describeShape(detailSource).slice(0, 320);
+            base.note = `Unrecognized format (${rawType || "unknown"} -> ${detailName}). Keys: ${shape}`;
           }
         }
         break;
@@ -752,6 +937,8 @@
     normalizeType,
     collectMatchColumns,
     extractNameParts,
-    extractTapTokens
+    extractTapTokens,
+    parseBlobValue,
+    extractDeepSolution
   };
 })();

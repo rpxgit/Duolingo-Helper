@@ -23,6 +23,7 @@
         })
         .join("\n");
     }
+    if (state.note) return state.note;
     return "";
   }
 

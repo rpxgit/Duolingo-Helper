@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Duolingo Helper",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Displays Duolingo challenge solutions on the side with Speed mode (auto-answer + auto-click next) and Study mode (clues + peek blur).",
   "permissions": ["storage", "scripting"],
   "host_permissions": ["*://*.duolingo.com/*"],

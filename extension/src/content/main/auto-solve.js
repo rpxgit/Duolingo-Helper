@@ -9,7 +9,9 @@
     normalizeType,
     collectMatchColumns,
     extractNameParts,
-    extractTapTokens
+    extractTapTokens,
+    parseBlobValue,
+    extractDeepSolution
   } = ns.challenges;
   const { readStorySolution } = ns.stories;
   const {
@@ -503,8 +505,24 @@
         const numericInput = document.querySelector(
           'input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"]'
         );
+        const blob = parseBlobValue(challenge.challengeBlob);
+        const deep = blob ? extractDeepSolution(blob, { isChess: false }) : null;
+        if (deep?.kind === "choices") {
+          const deepIndices =
+            deep.indices ||
+            (Array.isArray(deep.choices) ? deep.choices.map((c) => c.index - 1) : []);
+          if (deepIndices.length > 0 && resolveChoiceElements().length > 0) {
+            const ok = await clickChoiceIndices(deepIndices, isCancelled);
+            if (ok) await clickCheckIfReady();
+            return ok;
+          }
+        }
         const scalar =
-          challenge.correctValue ?? challenge.correctAnswer ?? challenge.expectedValue ?? challenge.answer;
+          deep?.primaryText ??
+          challenge.correctValue ??
+          challenge.correctAnswer ??
+          challenge.expectedValue ??
+          challenge.answer;
         if (numericInput && (typeof scalar === "string" || typeof scalar === "number")) {
           fillTextControl(numericInput, String(scalar));
           await clickCheckIfReady();

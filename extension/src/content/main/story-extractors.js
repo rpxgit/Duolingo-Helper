@@ -1,6 +1,6 @@
 (() => {
   const ns = (window.__duolingoHelperInternal = window.__duolingoHelperInternal || {});
-  const { cleanText, getReactFiber, getCommittedFiber, choiceTextFromValue } = ns.fiber;
+  const { getReactFiber, getCommittedFiber, choiceTextFromValue } = ns.fiber;
 
   const STORY_TYPES = new Set([
     "MULTIPLE_CHOICE",
@@ -9,6 +9,10 @@
     "ARRANGE",
     "MATCH"
   ]);
+
+  function isElementVisible(el) {
+    return Boolean(el && el.isConnected && el.getClientRects().length > 0);
+  }
 
   function extractStoryAnswer(data) {
     if (!data || typeof data !== "object") return null;
@@ -81,17 +85,21 @@
   function readStorySolution() {
     if (!isStoryContext()) return null;
 
-    const storyEls = Array.from(document.querySelectorAll('[data-test*="stories-element"]'));
+    const visibleStoryEls = Array.from(
+      document.querySelectorAll('[data-test*="stories-element"]')
+    ).filter(isElementVisible);
+
     const anchors = [
       document.querySelector('[data-test="word-bank"]'),
       document.querySelector('[data-test="stories-choice"]'),
       document.querySelector('[data-test="stories-player-continue"]'),
       document.querySelector('[data-test="stories-player-done"]'),
-      ...storyEls.slice(-4).reverse()
-    ].filter(Boolean);
+      ...visibleStoryEls.slice(-3).reverse()
+    ].filter(isElementVisible);
 
     if (anchors.length === 0) return null;
 
+    let sessionKnown = false;
     let session = null;
     let elements = null;
 
@@ -107,6 +115,7 @@
               "currentChallenge",
               "podcastSession"
             ]) {
+              if (key in p) sessionKnown = true;
               const cand = p[key];
               if (cand && typeof cand === "object" && typeof cand.elementIndex === "number") {
                 session = session || cand;
@@ -132,21 +141,23 @@
       extracted =
         extractStoryAnswer(session) ||
         extractStoryAnswer(elements?.[session.elementIndex]);
+    } else if (sessionKnown) {
+      // Session state exists on the player, meaning no active challenge is open right now.
+      return null;
     }
 
     if (!extracted) {
-      // Only inspect the latest visible story question elements so already-completed
-      // transcript questions above do not shadow the active screen.
+      // Only check the latest visible story elements shallowly (never walk up into the story root)
+      // so answered questions higher in the transcript do not trigger false positives.
       const fallbackAnchors = [
         document.querySelector('[data-test="word-bank"]'),
-        storyEls[storyEls.length - 1],
-        document.querySelector('[data-test="stories-choice"]')
-      ].filter(Boolean);
+        ...visibleStoryEls.slice(-2).reverse()
+      ].filter(isElementVisible);
 
       for (const el of fallbackAnchors) {
         for (const rootFiber of [getCommittedFiber(el), getReactFiber(el)]) {
           let fiber = rootFiber;
-          for (let i = 0; fiber && i < 60; i++, fiber = fiber.return) {
+          for (let i = 0; fiber && i < 10; i++, fiber = fiber.return) {
             for (const p of [fiber.memoizedProps, fiber.pendingProps]) {
               if (!p || typeof p !== "object") continue;
               const values = [p, ...Object.values(p)];

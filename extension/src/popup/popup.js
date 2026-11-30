@@ -25,13 +25,16 @@ function renderModeState(settings) {
   speedOptions.hidden = !isSpeed;
   studyOptions.hidden = isSpeed;
   modeHint.textContent = isSpeed
-    ? "Shows full answer immediately and auto-clicks Continue/Next."
+    ? settings.speedAutoAnswer !== false
+      ? "Shows answer, auto-answers challenges, and auto-clicks Continue/Next."
+      : "Shows full answer immediately and auto-clicks Continue/Next."
     : "Shows non-spoiling clues with blurred answers and manual Continue.";
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
   let settings = await loadSettings();
 
+  const optSpeedAutoAnswer = document.getElementById("opt-speed-auto-answer");
   const optDelay = document.getElementById("opt-delay");
   const optStudyBlur = document.getElementById("opt-study-blur");
   const optStudyClues = document.getElementById("opt-study-clues");
@@ -41,6 +44,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const optTheme = document.getElementById("opt-theme");
   const resetPos = document.getElementById("reset-pos");
 
+  optSpeedAutoAnswer.checked = settings.speedAutoAnswer !== false;
   optDelay.value = String(settings.autoNextDelayMs);
   optStudyBlur.checked = settings.studyBlurAnswers !== false;
   optStudyClues.checked = settings.studyShowClues !== false;
@@ -59,6 +63,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderModeState(settings);
   });
 
+  optSpeedAutoAnswer.addEventListener("change", async () => {
+    settings = await savePatch({ speedAutoAnswer: optSpeedAutoAnswer.checked });
+    renderModeState(settings);
+  });
   optDelay.addEventListener("change", () => savePatch({ autoNextDelayMs: Number(optDelay.value) }));
   optStudyBlur.addEventListener("change", () => savePatch({ studyBlurAnswers: optStudyBlur.checked }));
   optStudyClues.addEventListener("change", () => savePatch({ studyShowClues: optStudyClues.checked }));

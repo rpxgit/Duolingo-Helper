@@ -3,6 +3,7 @@ const MAIN_SCRIPTS = [
   "src/content/main/challenge-extractors.js",
   "src/content/main/story-extractors.js",
   "src/content/main/auto-advance.js",
+  "src/content/main/auto-solve.js",
   "src/content/main/page-reader.js"
 ];
 

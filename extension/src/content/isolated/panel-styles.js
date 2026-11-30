@@ -229,6 +229,23 @@
       color: var(--dh-speed);
     }
 
+    .dh-auto-btn {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--dh-border);
+      background: var(--dh-surface);
+      color: var(--dh-muted);
+      cursor: pointer;
+    }
+
+    .dh-auto-btn[aria-pressed="true"] {
+      background: var(--dh-accent-soft);
+      border-color: var(--dh-accent);
+      color: var(--dh-accent-strong);
+    }
+
     .dh-copy-btn {
       border: 1px solid var(--dh-border);
       background: var(--dh-surface);
@@ -374,6 +391,29 @@
       border-radius: 8px;
       font-size: 12px;
       font-weight: 600;
+    }
+
+    .dh-pair-side {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      word-break: break-word;
+    }
+
+    .dh-pair-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: 5px;
+      background: var(--dh-accent);
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      flex-shrink: 0;
     }
 
     .dh-pair-arrow {

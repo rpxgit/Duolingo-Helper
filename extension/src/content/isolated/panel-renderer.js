@@ -14,7 +14,15 @@
     if (state.tokens?.length) return state.tokens.join(" ");
     if (state.blanks?.length) return state.blanks.join(" ");
     if (state.choices?.length) return state.choices.map((c) => c.text).join(", ");
-    if (state.pairs?.length) return state.pairs.map((p) => `${p.left} -> ${p.right}`).join("\n");
+    if (state.pairs?.length) {
+      return state.pairs
+        .map((p) => {
+          const l = p.leftIndex != null ? `#${p.leftIndex} ${p.left}` : p.left;
+          const r = p.rightIndex != null ? `#${p.rightIndex} ${p.right}` : p.right;
+          return `${l} -> ${r}`;
+        })
+        .join("\n");
+    }
     return "";
   }
 
@@ -128,12 +136,21 @@
         container.appendChild(el("div", "dh-main-box", state.primaryText));
       }
     } else if (state.answerKind === "pairs" && state.pairs?.length) {
+      const renderSide = (index, text) => {
+        const side = el("span", "dh-pair-side");
+        if (index != null) {
+          side.appendChild(el("span", "dh-pair-num", `${index}`));
+        }
+        side.appendChild(document.createTextNode(text || ""));
+        return side;
+      };
+
       const list = el("div", "dh-pair-list");
       for (const pair of state.pairs) {
         const row = el("div", "dh-pair-row");
-        row.appendChild(el("span", "", pair.left));
+        row.appendChild(renderSide(pair.leftIndex, pair.left));
         row.appendChild(el("span", "dh-pair-arrow", "→"));
-        row.appendChild(el("span", "", pair.right));
+        row.appendChild(renderSide(pair.rightIndex, pair.right));
         list.appendChild(row);
       }
       container.appendChild(list);

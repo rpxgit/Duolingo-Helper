@@ -6,6 +6,7 @@
     DEFAULT_SETTINGS: {
       enabled: true,
       mode: "speed",
+      speedAutoAnswer: true,
       autoNextDelayMs: 350,
       studyBlurAnswers: true,
       studyShowClues: true,

@@ -147,6 +147,70 @@
     return null;
   }
 
+  function stripShortcutPrefix(text) {
+    return cleanText(text).replace(/^\d+\s+/, "");
+  }
+
+  function collectMatchColumns() {
+    const rawEls = Array.from(
+      document.querySelectorAll(
+        '[data-test*="-challenge-tap-token"], [data-test$="challenge-tap-token"], [data-test="challenge-tap-token-text"]'
+      )
+    );
+    const seen = new Set();
+    const items = [];
+    for (const raw of rawEls) {
+      const btn =
+        raw.closest('button, [data-test$="challenge-tap-token"], [data-test*="-challenge-tap-token"]') ||
+        raw;
+      if (seen.has(btn)) continue;
+      seen.add(btn);
+
+      const rect = btn.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+
+      const textSpan = btn.querySelector('[data-test="challenge-tap-token-text"]');
+      const rawText = cleanText(
+        textSpan ? textSpan.innerText || textSpan.textContent : btn.innerText || btn.textContent
+      );
+      const text = textSpan ? rawText : stripShortcutPrefix(rawText);
+
+      items.push({
+        el: btn,
+        dt: btn.getAttribute("data-test") || "",
+        text,
+        rawText,
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2
+      });
+    }
+
+    if (items.length === 0) return { leftCol: [], rightCol: [] };
+
+    const xs = items.map((i) => i.x).sort((a, b) => a - b);
+    const midX = ((xs[0] ?? 0) + (xs[xs.length - 1] ?? 0)) / 2;
+    const leftCol = items
+      .filter((i) => i.x <= midX)
+      .sort((a, b) => a.y - b.y)
+      .map((item, idx) => ({ ...item, rank: idx + 1 }));
+    const rightCol = items
+      .filter((i) => i.x > midX)
+      .sort((a, b) => a.y - b.y)
+      .map((item, idx) => ({ ...item, rank: idx + 1 }));
+
+    return { leftCol, rightCol };
+  }
+
+  function findColumnMatch(col, target, used) {
+    const norm = cleanText(target).toLowerCase();
+    if (!norm) return null;
+    return (
+      col.find((i) => !used.has(i.el) && i.text.toLowerCase() === norm) ||
+      col.find((i) => !used.has(i.el) && stripShortcutPrefix(i.rawText).toLowerCase() === norm) ||
+      null
+    );
+  }
+
   function extractPairs(pairsList, leftKeys, rightKeys) {
     if (!Array.isArray(pairsList)) return [];
     const pick = (obj, keys) => {
@@ -155,39 +219,57 @@
       }
       return "";
     };
-    return pairsList
-      .map((p) => ({
-        left: pick(p, leftKeys),
-        right: pick(p, rightKeys)
-      }))
+
+    const { leftCol, rightCol } = collectMatchColumns();
+    const usedLeft = new Set();
+    const usedRight = new Set();
+
+    const pairs = pairsList
+      .map((p, idx) => {
+        const left = pick(p, leftKeys);
+        const right = pick(p, rightKeys);
+        let lMatch = findColumnMatch(leftCol, left, usedLeft);
+        let rMatch = findColumnMatch(rightCol, right, usedRight);
+
+        if (!lMatch && !rMatch) {
+          const altL = findColumnMatch(rightCol, left, usedRight);
+          const altR = findColumnMatch(leftCol, right, usedLeft);
+          if (altL && altR) {
+            lMatch = altR;
+            rMatch = altL;
+          }
+        }
+
+        if (lMatch) usedLeft.add(lMatch.el);
+        if (rMatch) usedRight.add(rMatch.el);
+
+        return {
+          left,
+          right,
+          leftIndex: lMatch ? lMatch.rank : null,
+          rightIndex: rMatch ? rMatch.rank : null,
+          order: lMatch ? lMatch.rank : idx + 100
+        };
+      })
       .filter((p) => p.left || p.right);
+
+    return pairs
+      .sort((a, b) => a.order - b.order)
+      .map(({ left, right, leftIndex, rightIndex }) => ({
+        left,
+        right,
+        leftIndex,
+        rightIndex
+      }));
   }
 
   function extractListenMatchPairs(challenge) {
-    const tokens = Array.from(document.querySelectorAll('[data-test*="-challenge-tap-token"]'));
-    if (tokens.length > 0) {
-      const items = tokens.map((el, domIdx) => {
-        const rect = el.getBoundingClientRect();
-        return {
-          el,
-          domIdx,
-          dt: el.getAttribute("data-test") || "",
-          text: cleanText(el.innerText || el.textContent),
-          x: rect.left + rect.width / 2,
-          y: rect.top + rect.height / 2
-        };
-      });
-
-      const xs = items.map((i) => i.x).sort((a, b) => a - b);
-      const midX = ((xs[0] ?? 0) + (xs[xs.length - 1] ?? 0)) / 2;
-      const leftCol = items.filter((i) => i.x <= midX).sort((a, b) => a.y - b.y);
-      const rightCol = items.filter((i) => i.x > midX).sort((a, b) => a.y - b.y);
-
-      const leftRank = new Map(leftCol.map((item, idx) => [item.el, idx + 1]));
-      const rightRank = new Map(rightCol.map((item, idx) => [item.el, idx + 1]));
-
+    const { leftCol, rightCol } = collectMatchColumns();
+    const all = [...leftCol, ...rightCol];
+    if (all.length > 0) {
       const grouped = new Map();
-      for (const item of items) {
+      for (const item of all) {
+        if (!item.dt) continue;
         const list = grouped.get(item.dt) || [];
         list.push(item);
         grouped.set(item.dt, list);
@@ -197,15 +279,25 @@
       for (const [, group] of grouped.entries()) {
         if (group.length === 2) {
           const [leftItem, rightItem] = [...group].sort((a, b) => a.x - b.x);
-          const lRank = leftRank.get(leftItem.el);
-          const rRank = rightRank.get(rightItem.el);
-          const leftLabel = leftItem.text || (lRank ? `Audio #${lRank}` : `Left #${leftItem.domIdx + 1}`);
-          const rightLabel = rightItem.text || (rRank ? `Option #${rRank}` : `Right #${rightItem.domIdx + 1}`);
-          pairs.push({ left: leftLabel, right: rightLabel, order: lRank ?? leftItem.domIdx });
+          const leftIsAudio = !leftItem.text || /^\d+$/.test(leftItem.text);
+          pairs.push({
+            left: leftIsAudio ? "Audio" : leftItem.text,
+            right: rightItem.text || `Option #${rightItem.rank}`,
+            leftIndex: leftItem.rank,
+            rightIndex: rightItem.rank,
+            order: leftItem.rank
+          });
         }
       }
       if (pairs.length > 0) {
-        return pairs.sort((a, b) => a.order - b.order).map(({ left, right }) => ({ left, right }));
+        return pairs
+          .sort((a, b) => a.order - b.order)
+          .map(({ left, right, leftIndex, rightIndex }) => ({
+            left,
+            right,
+            leftIndex,
+            rightIndex
+          }));
       }
     }
 
@@ -537,6 +629,8 @@
 
   ns.challenges = {
     readChallengeProps,
-    buildStandardSolution
+    buildStandardSolution,
+    normalizeType,
+    collectMatchColumns
   };
 })();

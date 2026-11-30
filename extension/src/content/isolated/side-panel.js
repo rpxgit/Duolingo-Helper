@@ -45,6 +45,7 @@
         config: {
           enabled: settings.enabled,
           mode: settings.mode,
+          speedAutoAnswer: settings.speedAutoAnswer !== false,
           autoNextDelayMs: settings.autoNextDelayMs
         }
       },
@@ -255,6 +256,16 @@
       metaLeft.appendChild(badge);
       if (isSpeedMode) {
         metaLeft.appendChild(el("span", "dh-subpill", "Auto-next"));
+        const autoOn = settings.speedAutoAnswer !== false;
+        const autoBtn = el("button", "dh-auto-btn", autoOn ? "Auto-answer ON" : "Auto-answer OFF");
+        autoBtn.type = "button";
+        autoBtn.setAttribute("aria-pressed", String(autoOn));
+        autoBtn.title = "Toggle automatic challenge answering in Speed mode";
+        autoBtn.addEventListener("click", () => {
+          savePatch({ speedAutoAnswer: !autoOn });
+          render();
+        });
+        metaLeft.appendChild(autoBtn);
       }
       metaRow.appendChild(metaLeft);
 

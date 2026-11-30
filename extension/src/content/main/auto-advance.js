@@ -23,6 +23,18 @@
     "PARTIAL_XP_DUO"
   ]);
 
+  const BLOCKING_STATUSES = new Set([
+    "GUESSING",
+    "LOADING",
+    "GRADING",
+    "SLIDING",
+    "SUBMITTING",
+    "PARTIAL_XP_DUO_SLIDING",
+    "COACH_DUO_SLIDING",
+    "HARD_MODE_DUO_SLIDING",
+    "COACH_DUO_SUBMITTING"
+  ]);
+
   const CONTINUE_TEXT_RE = /^(continue|next|got it|let'?s go)$/i;
 
   const UPSELL_TEXT_RE =
@@ -130,6 +142,14 @@
     );
   }
 
+  function hasFeedbackBanner() {
+    return Boolean(
+      document.querySelector(
+        '[data-test*="blame"], [data-test="continue-final-level"], [data-test="legendary-session-end-continue"]'
+      )
+    );
+  }
+
   function findEligibleNextTarget() {
     if (isOnLearnTree()) return null;
 
@@ -140,10 +160,18 @@
     if (maybeLater) return { el: maybeLater, key: "maybe-later", minDelay: 250 };
 
     const status = getPlayerStatus();
-    if (status) {
-      if (!AUTO_CLICK_STATUSES.has(status)) return null;
+    if (status && AUTO_CLICK_STATUSES.has(status)) {
       const btn = findContinueControl();
       return btn ? { el: btn, key: `status:${status}:${btn.getAttribute("data-test") || "btn"}`, minDelay: 0 } : null;
+    }
+
+    const feedbackVisible = hasFeedbackBanner();
+    const playerNext = toButtonControl(document.querySelector('[data-test="player-next"]'));
+    const playerNextSaysContinue =
+      isSafeControl(playerNext) && CONTINUE_TEXT_RE.test(cleanText(playerNext.textContent));
+
+    if (status && BLOCKING_STATUSES.has(status) && !feedbackVisible && !playerNextSaysContinue) {
+      return null;
     }
 
     const storyBtn = findStoryContinueControl();
@@ -155,19 +183,17 @@
       };
     }
 
-    const hasFeedbackBanner = Boolean(
-      document.querySelector(
-        '[data-test*="blame"], [data-test="continue-final-level"], [data-test="legendary-session-end-continue"]'
-      )
-    );
-    if (hasFeedbackBanner) {
+    if (feedbackVisible) {
       const btn = findContinueControl();
       return btn ? { el: btn, key: `blame:${btn.getAttribute("data-test") || "btn"}`, minDelay: 0 } : null;
     }
 
-    const playerNext = toButtonControl(document.querySelector('[data-test="player-next"]'));
-    if (isSafeControl(playerNext) && CONTINUE_TEXT_RE.test(cleanText(playerNext.textContent))) {
+    if (playerNextSaysContinue) {
       return { el: playerNext, key: `player-next:${cleanText(playerNext.textContent)}`, minDelay: 0 };
+    }
+
+    if (document.querySelector('[data-test="session-splash-title"]') && isSafeControl(playerNext)) {
+      return { el: playerNext, key: "session-splash-start", minDelay: 150 };
     }
 
     if (!hasActiveChallengeUi()) {
@@ -178,6 +204,13 @@
     }
 
     return null;
+  }
+
+  function triggerButtonClick(btn) {
+    if (!isSafeControl(btn)) return false;
+    btn.focus?.({ preventScroll: true });
+    btn.click();
+    return true;
   }
 
   function createAutoAdvanceController() {
@@ -229,10 +262,9 @@
       const requiredDelay = Math.max(config.autoNextDelayMs, candidate.minDelay);
       if (now - pendingSince < requiredDelay) return;
 
-      if (isSafeControl(candidate.el)) {
+      if (triggerButtonClick(candidate.el)) {
         lastClickAt = now;
         resetPending();
-        candidate.el.click();
       }
     }
 
@@ -244,6 +276,13 @@
   }
 
   ns.autoAdvance = {
-    createAutoAdvanceController
+    createAutoAdvanceController,
+    getPlayerStatus,
+    toButtonControl,
+    isSafeControl,
+    isOnLearnTree,
+    hasActiveChallengeUi,
+    hasFeedbackBanner,
+    CONTINUE_TEXT_RE
   };
 })();

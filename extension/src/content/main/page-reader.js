@@ -3,6 +3,7 @@
   const GEN = (window.__duolingoHelperGen = (window.__duolingoHelperGen || 0) + 1);
   const ns = window.__duolingoHelperInternal;
   const autoAdvance = ns.autoAdvance.createAutoAdvanceController();
+  const autoSolve = ns.autoSolve.createAutoSolveController();
 
   function readCurrentState() {
     try {
@@ -119,6 +120,7 @@
     }
     publish(false);
     autoAdvance.tick();
+    autoSolve.tick();
   }, 200);
 
   function onMessage(event) {
@@ -133,7 +135,9 @@
       publish(true);
     } else if (data.type === "set-config" && data.config) {
       autoAdvance.updateConfig(data.config);
+      autoSolve.updateConfig(data.config);
       autoAdvance.tick();
+      autoSolve.tick();
     }
   }
 
@@ -142,6 +146,7 @@
     clearInterval(intervalId);
     window.removeEventListener("message", onMessage);
     autoAdvance.resetPending();
+    autoSolve.reset();
   }
 
   window.addEventListener("message", onMessage);

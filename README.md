@@ -10,7 +10,8 @@ A lightweight Chrome & Brave Manifest V3 extension that displays Duolingo challe
 
 ### ⚡ Speed Mode (Default)
 - Shows the full solution immediately on the side (unblurred).
-- Automatically clicks **Continue / Next** once you've submitted your answer (`SHOWING` / `BLAMING` feedback banners), on lesson end screens, interstitial/tip splashes, Super upsell dismissals (`No thanks`), and story continue prompts.
+- **Auto-answer challenges** (toggleable in the panel and popup): automatically selects choices, taps word-bank tokens, fills text/cloze inputs, matches pairs, and clicks **Check**. Turn it off anytime in one click if you prefer selecting answers yourself while keeping Auto-next active.
+- Automatically clicks **Continue / Next** once an answer is submitted (`SHOWING` / `BLAMING` feedback banners), on lesson end screens, interstitial/tip splashes, Super upsell dismissals (`No thanks`), and story continue prompts.
 - Configurable **Auto-click Next delay** (`150 ms`, `350 ms`, `700 ms`, `1.2 s`) in the popup.
 
 ### 📖 Study Mode
@@ -24,7 +25,7 @@ A lightweight Chrome & Brave Manifest V3 extension that displays Duolingo challe
   - **Translations & Word Bank:** Full primary translation, accepted alternatives, and numbered word-bank tap order.
   - **Multiple Choice & True/False:** 1-based option index (`#1`, `#2`, …) and option text.
   - **Fill-in-the-Blank / Cloze / Reverse Translation:** Individual blank values plus the complete sentence.
-  - **Matching Pairs & Listen-Match:** Paired items; for audio-only `listenMatch` tiles, numbers left-column audio buttons top-to-bottom.
+  - **Matching Pairs & Listen-Match:** Paired items with numbered left/right side badges (`#1`, `#2`, …) sorted by top-to-bottom tile position (including audio tiles in `listenMatch`).
   - **Article + Noun (`name`):** Highlights the article badge separately from the noun.
   - **Listening, Speaking, Character Trace & Stories:** Extracts prompts, stroke counts, and story answers.
 - **Shadow DOM Floating Panel:** Style-isolated UI with a mode switcher (`⚡ Speed` / `📖 Study`), draggable header, Left/Right docking, collapsible pill, one-click **Copy**, and Light / Dark / System themes.
@@ -73,11 +74,12 @@ Duolingo-Helper/
         ├── shared/
         │   └── config.js           # Shared storage key, channel name, and default settings
         ├── content/
-        │   ├── main/               # MAIN-world React fiber readers & Speed-mode auto-advance
+        │   ├── main/               # MAIN-world React fiber readers & Speed-mode automation
         │   │   ├── react-fiber.js
         │   │   ├── challenge-extractors.js
         │   │   ├── story-extractors.js
         │   │   ├── auto-advance.js
+        │   │   ├── auto-solve.js
         │   │   └── page-reader.js
         │   └── isolated/           # ISOLATED-world Shadow DOM UI
         │       ├── panel-styles.js

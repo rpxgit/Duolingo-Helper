@@ -4,7 +4,7 @@
 
   const { CHANNEL, STORAGE_KEY, HOST_ID, DEFAULT_SETTINGS } = globalThis.__duolingoHelperConfig;
   const { STYLES, renderer } = globalThis.__duolingoHelperPanel;
-  const { el, getCopyableText, renderAnswerContent } = renderer;
+  const { el, getCopyableText, buildStudyClue, renderAnswerContent } = renderer;
 
   let settings = { ...DEFAULT_SETTINGS };
   let currentState = {
@@ -36,6 +36,22 @@
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   }
 
+  function pushReaderConfig() {
+    window.postMessage(
+      {
+        channel: CHANNEL,
+        dir: "to-reader",
+        type: "set-config",
+        config: {
+          enabled: settings.enabled,
+          mode: settings.mode,
+          autoNextDelayMs: settings.autoNextDelayMs
+        }
+      },
+      window.location.origin
+    );
+  }
+
   async function loadSettings() {
     try {
       const res = await chrome.storage.local.get(STORAGE_KEY);
@@ -47,6 +63,7 @@
 
   async function savePatch(patch) {
     settings = { ...settings, ...patch };
+    pushReaderConfig();
     try {
       await chrome.storage.local.set({ [STORAGE_KEY]: settings });
     } catch {
@@ -73,7 +90,7 @@
     if (!panelEl) return;
     if (settings.position && typeof settings.position.x === "number" && typeof settings.position.y === "number") {
       const rect = panelEl.getBoundingClientRect();
-      const maxX = Math.max(8, window.innerWidth - (rect.width || 300) - 8);
+      const maxX = Math.max(8, window.innerWidth - (rect.width || 306) - 8);
       const maxY = Math.max(8, window.innerHeight - (rect.height || 160) - 8);
       const x = Math.min(Math.max(8, settings.position.x), maxX);
       const y = Math.min(Math.max(8, settings.position.y), maxY);
@@ -142,6 +159,12 @@
     savePatch({ position: { x: rect.left, y: rect.top } });
   }
 
+  function setMode(nextMode) {
+    clickRevealed = false;
+    savePatch({ mode: nextMode === "study" ? "study" : "speed" });
+    render();
+  }
+
   function render() {
     ensureMounted();
     if (!panelEl) return;
@@ -155,6 +178,8 @@
       return;
     }
 
+    const isSpeedMode = settings.mode !== "study";
+
     panelEl.style.display = "flex";
     panelEl.dataset.theme = resolveTheme(settings.theme);
     panelEl.classList.toggle("is-collapsed", Boolean(settings.collapsed));
@@ -167,23 +192,19 @@
     header.addEventListener("pointercancel", endDrag);
 
     const titleWrap = el("div", "dh-title-wrap");
-    const dot = el("span", `dh-dot${currentState.status === "idle" ? " is-idle" : ""}`);
-    const title = el("span", "dh-title", settings.collapsed ? currentState.label : "Duolingo Helper");
-    titleWrap.append(dot, title);
+    const dotClass =
+      currentState.status === "idle"
+        ? "dh-dot is-idle"
+        : isSpeedMode
+          ? "dh-dot is-speed"
+          : "dh-dot";
+    const dot = el("span", dotClass);
+    const titleText = settings.collapsed
+      ? `${isSpeedMode ? "⚡" : "📖"} ${currentState.label}`
+      : "Duolingo Helper";
+    titleWrap.append(dot, el("span", "dh-title", titleText));
 
     const controls = el("div", "dh-controls");
-
-    const blurBtn = el("button", "dh-icon-btn", settings.blurAnswers ? "Peek" : "Live");
-    blurBtn.type = "button";
-    blurBtn.title = settings.blurAnswers
-      ? "Peek mode ON (click to show answers immediately)"
-      : "Live mode ON (click to blur answers until hover)";
-    blurBtn.setAttribute("aria-pressed", String(Boolean(settings.blurAnswers)));
-    blurBtn.addEventListener("click", () => {
-      clickRevealed = false;
-      savePatch({ blurAnswers: !settings.blurAnswers });
-      render();
-    });
 
     const refreshBtn = el("button", "dh-icon-btn", "↻");
     refreshBtn.type = "button";
@@ -194,22 +215,48 @@
 
     const collapseBtn = el("button", "dh-icon-btn", settings.collapsed ? "+" : "−");
     collapseBtn.type = "button";
-    collapseBtn.title = settings.collapsed ? "Expand panel" : "Collapse panel";
+    collapseBtn.title = settings.collapsed ? "Expand panel (Alt+Shift+H)" : "Collapse panel (Alt+Shift+H)";
     collapseBtn.addEventListener("click", () => {
       savePatch({ collapsed: !settings.collapsed });
       render();
     });
 
-    controls.append(blurBtn, refreshBtn, collapseBtn);
+    controls.append(refreshBtn, collapseBtn);
     header.append(titleWrap, controls);
     panelEl.appendChild(header);
 
     if (!settings.collapsed) {
+      const modeBar = el("div", "dh-mode-bar");
+      modeBar.setAttribute("role", "group");
+      modeBar.setAttribute("aria-label", "Helper mode");
+
+      const speedBtn = el("button", "dh-mode-btn", "⚡ Speed");
+      speedBtn.type = "button";
+      speedBtn.dataset.mode = "speed";
+      speedBtn.title = "Show answer immediately and auto-click Continue/Next";
+      speedBtn.setAttribute("aria-pressed", String(isSpeedMode));
+      speedBtn.addEventListener("click", () => setMode("speed"));
+
+      const studyBtn = el("button", "dh-mode-btn", "📖 Study");
+      studyBtn.type = "button";
+      studyBtn.dataset.mode = "study";
+      studyBtn.title = "Show clues with blurred answers until hover/click; manual Continue";
+      studyBtn.setAttribute("aria-pressed", String(!isSpeedMode));
+      studyBtn.addEventListener("click", () => setMode("study"));
+
+      modeBar.append(speedBtn, studyBtn);
+      panelEl.appendChild(modeBar);
+
       const body = el("div", "dh-body");
 
       const metaRow = el("div", "dh-meta-row");
+      const metaLeft = el("div", "dh-meta-left");
       const badge = el("span", `dh-badge${currentState.status === "idle" ? " is-idle" : ""}`, currentState.label);
-      metaRow.appendChild(badge);
+      metaLeft.appendChild(badge);
+      if (isSpeedMode) {
+        metaLeft.appendChild(el("span", "dh-subpill", "Auto-next"));
+      }
+      metaRow.appendChild(metaLeft);
 
       const copyText = getCopyableText(currentState);
       if (copyText && currentState.status !== "idle") {
@@ -226,8 +273,23 @@
       }
       body.appendChild(metaRow);
 
+      const shouldBlur =
+        !isSpeedMode &&
+        settings.studyBlurAnswers !== false &&
+        !clickRevealed &&
+        currentState.status !== "idle";
+
+      if (!isSpeedMode && settings.studyShowClues !== false && currentState.status !== "idle") {
+        const clueText = buildStudyClue(currentState);
+        if (clueText) {
+          const clueBox = el("div", "dh-clue-box");
+          clueBox.appendChild(el("div", "dh-clue-label", "Study Clue"));
+          clueBox.appendChild(el("div", "", clueText));
+          body.appendChild(clueBox);
+        }
+      }
+
       const answerArea = el("div", "dh-answer-area");
-      const shouldBlur = settings.blurAnswers && !clickRevealed && currentState.status !== "idle";
       if (shouldBlur) {
         answerArea.classList.add("is-blurred");
         answerArea.title = "Click or hover to reveal answer";
@@ -253,7 +315,13 @@
   window.addEventListener("message", (event) => {
     if (event.source !== window) return;
     const data = event.data;
-    if (!data || data.channel !== CHANNEL || data.dir !== "to-panel" || !data.payload) return;
+    if (!data || data.channel !== CHANNEL || data.dir !== "to-panel") return;
+
+    if (data.type === "request-config") {
+      pushReaderConfig();
+      return;
+    }
+    if (!data.payload) return;
 
     currentState = data.payload;
     if (currentState.signature !== lastSignature) {
@@ -266,6 +334,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes[STORAGE_KEY]) return;
     settings = { ...DEFAULT_SETTINGS, ...(changes[STORAGE_KEY].newValue || {}) };
+    pushReaderConfig();
     render();
   });
 
@@ -284,10 +353,14 @@
         savePatch({ collapsed: !settings.collapsed });
       }
       render();
+    } else if (event.altKey && event.shiftKey && event.code === "KeyM") {
+      event.preventDefault();
+      setMode(settings.mode === "study" ? "speed" : "study");
     }
   });
 
   loadSettings().then(() => {
+    pushReaderConfig();
     render();
     window.postMessage({ channel: CHANNEL, dir: "to-reader", type: "request-state" }, window.location.origin);
   });

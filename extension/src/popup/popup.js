@@ -7,27 +7,62 @@ async function loadSettings() {
 
 async function savePatch(patch) {
   const current = await loadSettings();
-  await chrome.storage.local.set({ [STORAGE_KEY]: { ...current, ...patch } });
+  const next = { ...current, ...patch };
+  await chrome.storage.local.set({ [STORAGE_KEY]: next });
+  return next;
+}
+
+function renderModeState(settings) {
+  const isSpeed = settings.mode !== "study";
+  const speedBtn = document.getElementById("mode-speed");
+  const studyBtn = document.getElementById("mode-study");
+  const modeHint = document.getElementById("mode-hint");
+  const speedOptions = document.getElementById("speed-options");
+  const studyOptions = document.getElementById("study-options");
+
+  speedBtn.setAttribute("aria-pressed", String(isSpeed));
+  studyBtn.setAttribute("aria-pressed", String(!isSpeed));
+  speedOptions.hidden = !isSpeed;
+  studyOptions.hidden = isSpeed;
+  modeHint.textContent = isSpeed
+    ? "Shows full answer immediately and auto-clicks Continue/Next."
+    : "Shows non-spoiling clues with blurred answers and manual Continue.";
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-  const settings = await loadSettings();
+  let settings = await loadSettings();
 
+  const optDelay = document.getElementById("opt-delay");
+  const optStudyBlur = document.getElementById("opt-study-blur");
+  const optStudyClues = document.getElementById("opt-study-clues");
   const optEnabled = document.getElementById("opt-enabled");
-  const optBlur = document.getElementById("opt-blur");
   const optShowIdle = document.getElementById("opt-show-idle");
   const optDock = document.getElementById("opt-dock");
   const optTheme = document.getElementById("opt-theme");
   const resetPos = document.getElementById("reset-pos");
 
+  optDelay.value = String(settings.autoNextDelayMs);
+  optStudyBlur.checked = settings.studyBlurAnswers !== false;
+  optStudyClues.checked = settings.studyShowClues !== false;
   optEnabled.checked = settings.enabled;
-  optBlur.checked = settings.blurAnswers;
   optShowIdle.checked = settings.showWhenIdle;
   optDock.value = settings.dockSide;
   optTheme.value = settings.theme;
+  renderModeState(settings);
 
+  document.getElementById("mode-speed").addEventListener("click", async () => {
+    settings = await savePatch({ mode: "speed" });
+    renderModeState(settings);
+  });
+  document.getElementById("mode-study").addEventListener("click", async () => {
+    settings = await savePatch({ mode: "study" });
+    renderModeState(settings);
+  });
+
+  optDelay.addEventListener("change", () => savePatch({ autoNextDelayMs: Number(optDelay.value) }));
+  optStudyBlur.addEventListener("change", () => savePatch({ studyBlurAnswers: optStudyBlur.checked }));
+  optStudyClues.addEventListener("change", () => savePatch({ studyShowClues: optStudyClues.checked }));
   optEnabled.addEventListener("change", () => savePatch({ enabled: optEnabled.checked }));
-  optBlur.addEventListener("change", () => savePatch({ blurAnswers: optBlur.checked }));
   optShowIdle.addEventListener("change", () => savePatch({ showWhenIdle: optShowIdle.checked }));
   optDock.addEventListener("change", () => savePatch({ dockSide: optDock.value, position: null }));
   optTheme.addEventListener("change", () => savePatch({ theme: optTheme.value }));

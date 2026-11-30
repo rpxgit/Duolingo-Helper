@@ -2,6 +2,7 @@ const MAIN_SCRIPTS = [
   "src/content/main/react-fiber.js",
   "src/content/main/challenge-extractors.js",
   "src/content/main/story-extractors.js",
+  "src/content/main/auto-advance.js",
   "src/content/main/page-reader.js"
 ];
 

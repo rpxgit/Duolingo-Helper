@@ -18,20 +18,52 @@
       </header>
 
       <section class="card">
+        <div class="label">Mode</div>
+        <div class="segmented" role="group" aria-label="Mode">
+          <button type="button" class="seg-btn" id="mode-speed" data-mode="speed">⚡ Speed</button>
+          <button type="button" class="seg-btn" id="mode-study" data-mode="study">📖 Study</button>
+        </div>
+        <div class="hint" id="mode-hint">
+          Shows full answer immediately and auto-clicks Continue/Next.
+        </div>
+      </section>
+
+      <section class="card" id="speed-options">
+        <div class="field-row">
+          <label class="label" for="opt-delay">Auto-click Next delay</label>
+          <select id="opt-delay">
+            <option value="150">Instant (150 ms)</option>
+            <option value="350">Fast (350 ms)</option>
+            <option value="700">Comfortable (700 ms)</option>
+            <option value="1200">Relaxed (1.2 s)</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card" id="study-options" hidden>
+        <label class="toggle-row">
+          <div>
+            <div class="label">Blur answers until hover/click</div>
+            <div class="hint">Test yourself before peeking</div>
+          </div>
+          <input type="checkbox" id="opt-study-blur" />
+        </label>
+        <label class="toggle-row">
+          <div>
+            <div class="label">Show non-spoiling clues</div>
+            <div class="hint">Word count &amp; starting letters above blurred answers</div>
+          </div>
+          <input type="checkbox" id="opt-study-clues" />
+        </label>
+      </section>
+
+      <section class="card">
         <label class="toggle-row">
           <div>
             <div class="label">Show side panel</div>
-            <div class="hint">Display the floating answer box on Duolingo</div>
+            <div class="hint">Display the floating helper on Duolingo</div>
           </div>
           <input type="checkbox" id="opt-enabled" />
-        </label>
-
-        <label class="toggle-row">
-          <div>
-            <div class="label">Peek mode (blur answers)</div>
-            <div class="hint">Hide answers until you hover or click to reveal</div>
-          </div>
-          <input type="checkbox" id="opt-blur" />
         </label>
 
         <label class="toggle-row">
@@ -41,9 +73,7 @@
           </div>
           <input type="checkbox" id="opt-show-idle" />
         </label>
-      </section>
 
-      <section class="card">
         <div class="field-row">
           <label class="label" for="opt-dock">Panel side</label>
           <select id="opt-dock">
@@ -63,7 +93,7 @@
       </section>
 
       <footer class="footer">
-        <span>Shortcut: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd></span>
+        <span><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> hide · <kbd>M</kbd> mode</span>
         <button type="button" id="reset-pos" class="link-btn">Reset position</button>
       </footer>
     </main>

@@ -1,22 +1,33 @@
 # Duolingo Helper
 
-A lightweight Chrome & Brave Manifest V3 extension that displays Duolingo challenge solutions in a floating side panel—so you can review answers, choose or type them yourself, and avoid losing hearts.
+A lightweight Chrome & Brave Manifest V3 extension that displays Duolingo challenge solutions in a floating side panel—with **Speed Mode** (default) and **Study Mode**—so you always choose your own answers without losing hearts.
 
-- **No auto-clicking or auto-submitting:** You stay in control of every answer.
+- **You choose every answer:** Never auto-submits an incomplete or wrong answer on a challenge.
 - **Zero external network calls:** Runs completely locally in your browser (`storage` + `scripting` on `*.duolingo.com`).
 - **No build step required:** Load the `extension/` folder directly in Developer Mode.
+
+## Modes
+
+### ⚡ Speed Mode (Default)
+- Shows the full solution immediately on the side (unblurred).
+- Automatically clicks **Continue / Next** once you've submitted your answer (`SHOWING` / `BLAMING` feedback banners), on lesson end screens, interstitial/tip splashes, Super upsell dismissals (`No thanks`), and story continue prompts.
+- Configurable **Auto-click Next delay** (`150 ms`, `350 ms`, `700 ms`, `1.2 s`) in the popup.
+
+### 📖 Study Mode
+- Displays non-spoiling **Study Clues** (word count, starting letter pattern, option count, article length) above a blurred answer card.
+- Hover or click the blurred card to reveal the full answer whenever you need to double-check.
+- **Manual Continue:** Auto-click Next is disabled so you can read explanations and grammar notes at your own pace.
 
 ## Features
 
 - **Live Challenge & Story Support**
-  - **Translations & Word Bank:** Displays full primary translations, accepted alternatives, and numbered word-bank tap order.
-  - **Multiple Choice & True/False:** Shows both the 1-based option number (`#1`, `#2`, …) and the option text.
-  - **Fill-in-the-Blank / Cloze / Reverse Translation:** Shows individual blank values plus the complete sentence.
-  - **Matching Pairs & Listen-Match:** Displays paired items; for audio-only `listenMatch` tiles, numbers the left-column audio buttons top-to-bottom.
-  - **Article + Noun (`name`):** Highlights the gender article separately from the noun.
-  - **Listening, Speaking, Character Trace & Stories:** Extracts prompts, stroke counts, and story challenge answers.
-- **Peek Mode (Blur Until Hover/Click):** Toggle between **Live** (always visible) and **Peek** (blurred until hovered or clicked to reveal per question) for active recall.
-- **Shadow DOM Floating Panel:** Style-isolated UI with a draggable header, Left/Right docking, collapsible pill (`Alt+Shift+H`), one-click **Copy**, and Light / Dark / System themes.
+  - **Translations & Word Bank:** Full primary translation, accepted alternatives, and numbered word-bank tap order.
+  - **Multiple Choice & True/False:** 1-based option index (`#1`, `#2`, …) and option text.
+  - **Fill-in-the-Blank / Cloze / Reverse Translation:** Individual blank values plus the complete sentence.
+  - **Matching Pairs & Listen-Match:** Paired items; for audio-only `listenMatch` tiles, numbers left-column audio buttons top-to-bottom.
+  - **Article + Noun (`name`):** Highlights the article badge separately from the noun.
+  - **Listening, Speaking, Character Trace & Stories:** Extracts prompts, stroke counts, and story answers.
+- **Shadow DOM Floating Panel:** Style-isolated UI with a mode switcher (`⚡ Speed` / `📖 Study`), draggable header, Left/Right docking, collapsible pill, one-click **Copy**, and Light / Dark / System themes.
 
 ## Installation (Chrome / Brave)
 
@@ -31,12 +42,14 @@ A lightweight Chrome & Brave Manifest V3 extension that displays Duolingo challe
 
 ## Controls & Shortcuts
 
-- **Toolbar Popup:** Toggle panel visibility, **Peek mode**, non-lesson page visibility, **Panel side** (`Right` / `Left`), **Theme** (`System` / `Light` / `Dark`), or **Reset position**.
-- **Panel Header Buttons:**
-  - `Live` / `Peek` — Toggle answer blur mode.
+- **Toolbar Popup:** Switch between **Speed** and **Study** modes, tune auto-click delay or study clues/blur, toggle panel visibility, choose **Panel side** (`Right` / `Left`), **Theme** (`System` / `Light` / `Dark`), or **Reset position**.
+- **Panel Header & Mode Bar:**
+  - `⚡ Speed` / `📖 Study` — Switch modes live mid-lesson.
   - `↻` — Re-scan the current Duolingo screen.
   - `−` / `+` — Collapse or expand the panel.
-- **Keyboard Shortcut:** Press `Alt + Shift + H` on Duolingo to toggle/collapse the panel.
+- **Keyboard Shortcuts on Duolingo:**
+  - `Alt + Shift + H` — Collapse/expand or show panel.
+  - `Alt + Shift + M` — Toggle between Speed Mode and Study Mode.
 
 ## Repository Structure
 
@@ -60,10 +73,11 @@ Duolingo-Helper/
         ├── shared/
         │   └── config.js           # Shared storage key, channel name, and default settings
         ├── content/
-        │   ├── main/               # MAIN-world React fiber readers
+        │   ├── main/               # MAIN-world React fiber readers & Speed-mode auto-advance
         │   │   ├── react-fiber.js
         │   │   ├── challenge-extractors.js
         │   │   ├── story-extractors.js
+        │   │   ├── auto-advance.js
         │   │   └── page-reader.js
         │   └── isolated/           # ISOLATED-world Shadow DOM UI
         │       ├── panel-styles.js
@@ -77,22 +91,11 @@ Duolingo-Helper/
 
 ## Architecture
 
-Because Duolingo is a React application, internal component props (`__reactFiber$`) are only accessible in the page's `MAIN` execution world, while `chrome.storage` and extension APIs are only accessible in the `ISOLATED` content-script world:
+Because Duolingo is a React application, internal component props (`__reactFiber$`) and React click/state transitions live in the page's `MAIN` execution world, while `chrome.storage` and extension APIs live in the `ISOLATED` content-script world:
 
-1. `src/content/main/*` runs in `world: "MAIN"`, walks up to React's committed `HostRoot` (`stateNode.current`) to extract the active challenge/story payload, and posts read-only snapshots via `window.postMessage`.
-2. `src/content/isolated/*` runs in `world: "ISOLATED"`, listens for updates, renders them inside a Shadow DOM container (`#duolingo-helper-root`), and syncs preferences with `chrome.storage.local` and the popup.
+1. `src/content/main/*` runs in `world: "MAIN"`, walks up to React's committed `HostRoot` (`stateNode.current`) to extract the active challenge/story payload, posts read-only snapshots via `window.postMessage`, and (in Speed Mode) clicks Continue/Next only on post-answer feedback, splash, story-continue, or non-upsell end screens.
+2. `src/content/isolated/*` runs in `world: "ISOLATED"`, listens for updates, renders them inside a Shadow DOM container (`#duolingo-helper-root`), and syncs mode/preferences with `chrome.storage.local` and the popup.
 3. `src/background/service-worker.js` injects both script sets into already-open Duolingo tabs when the extension is installed or reloaded.
-
-## Helper Scripts (Windows PowerShell)
-
-- Regenerate extension icons:
-  ```powershell
-  .\scripts\generate-icons.ps1
-  ```
-- Create a distributable ZIP archive under `dist/`:
-  ```powershell
-  .\scripts\package-extension.ps1
-  ```
 
 ## License
 

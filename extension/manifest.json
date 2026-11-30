@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Duolingo Helper",
-  "version": "1.1.0",
-  "description": "Displays Duolingo challenge answers and hints in a floating side panel so you can choose yourself without losing hearts.",
+  "version": "1.2.0",
+  "description": "Displays Duolingo challenge solutions on the side with Speed mode (show answer + auto-click next) and Study mode (peek hints + manual advance).",
   "permissions": ["storage", "scripting"],
   "host_permissions": ["*://*.duolingo.com/*"],
   "background": {
@@ -29,6 +29,7 @@
         "src/content/main/react-fiber.js",
         "src/content/main/challenge-extractors.js",
         "src/content/main/story-extractors.js",
+        "src/content/main/auto-advance.js",
         "src/content/main/page-reader.js"
       ],
       "world": "MAIN",

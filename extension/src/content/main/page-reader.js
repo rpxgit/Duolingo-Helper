@@ -2,6 +2,7 @@
   const CHANNEL = "duolingo-helper";
   const GEN = (window.__duolingoHelperGen = (window.__duolingoHelperGen || 0) + 1);
   const ns = window.__duolingoHelperInternal;
+  const autoAdvance = ns.autoAdvance.createAutoAdvanceController();
 
   function readCurrentState() {
     try {
@@ -117,7 +118,8 @@
       return;
     }
     publish(false);
-  }, 450);
+    autoAdvance.tick();
+  }, 200);
 
   function onMessage(event) {
     if (window.__duolingoHelperGen !== GEN) {
@@ -127,15 +129,22 @@
     if (event.source !== window) return;
     const data = event.data;
     if (!data || data.channel !== CHANNEL || data.dir !== "to-reader") return;
-    if (data.type === "request-state") publish(true);
+    if (data.type === "request-state") {
+      publish(true);
+    } else if (data.type === "set-config" && data.config) {
+      autoAdvance.updateConfig(data.config);
+      autoAdvance.tick();
+    }
   }
 
   function cleanup() {
     observer.disconnect();
     clearInterval(intervalId);
     window.removeEventListener("message", onMessage);
+    autoAdvance.resetPending();
   }
 
   window.addEventListener("message", onMessage);
+  window.postMessage({ channel: CHANNEL, dir: "to-panel", type: "request-config" }, window.location.origin);
   publish(true);
 })();

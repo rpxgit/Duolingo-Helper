@@ -18,6 +18,51 @@
     return "";
   }
 
+  function maskWord(word) {
+    if (!word) return "";
+    if (word.length <= 2) return `${word[0]}_`;
+    return `${word[0]}${"_".repeat(Math.min(4, word.length - 1))}`;
+  }
+
+  function buildStudyClue(state) {
+    if (state.status === "idle") return null;
+
+    if (state.answerKind === "choices" && state.choices?.length) {
+      const n = state.choices.length;
+      return n === 1
+        ? "Select 1 correct option."
+        : `Select ${n} correct options.`;
+    }
+
+    if (state.answerKind === "name") {
+      const artLen = state.article ? `${state.article.length}-letter article` : "Article";
+      const first = state.primaryText ? maskWord(state.primaryText) : "";
+      return first ? `${artLen} + noun (${first})` : `${artLen} + noun`;
+    }
+
+    if (state.answerKind === "tokens" && state.tokens?.length) {
+      return `${state.tokens.length} word${state.tokens.length === 1 ? "" : "s"} · starts with “${maskWord(state.tokens[0])}”`;
+    }
+
+    if (state.answerKind === "blanks" && state.blanks?.length) {
+      return `${state.blanks.length} blank${state.blanks.length === 1 ? "" : "s"} · starts with “${maskWord(state.blanks[0])}”`;
+    }
+
+    if (state.answerKind === "pairs" && state.pairs?.length) {
+      return `${state.pairs.length} matching pair${state.pairs.length === 1 ? "" : "s"}`;
+    }
+
+    if (state.primaryText) {
+      const words = state.primaryText.split(/\s+/).filter(Boolean);
+      if (words.length > 1) {
+        return `${words.length} words · ${words.slice(0, 3).map(maskWord).join(" ")}${words.length > 3 ? " …" : ""}`;
+      }
+      return `1 word · ${maskWord(words[0])}`;
+    }
+
+    return null;
+  }
+
   function renderAnswerContent(container, state) {
     if (state.status === "idle") {
       container.appendChild(el("div", "dh-note", state.note || "Start a Duolingo lesson to see answers here."));
@@ -115,6 +160,7 @@
   ns.renderer = {
     el,
     getCopyableText,
+    buildStudyClue,
     renderAnswerContent
   };
 })();

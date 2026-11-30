@@ -22,11 +22,13 @@
       --dh-accent: #58cc02;
       --dh-accent-strong: #46a302;
       --dh-accent-soft: #eefbe3;
+      --dh-speed: #1cb0f6;
+      --dh-speed-soft: rgba(28, 176, 246, 0.14);
       --dh-chip-bg: #ffffff;
       --dh-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
 
       position: fixed;
-      width: 300px;
+      width: 306px;
       max-width: calc(100vw - 24px);
       max-height: calc(100vh - 32px);
       display: flex;
@@ -51,13 +53,15 @@
       --dh-accent: #58cc02;
       --dh-accent-strong: #7ce02a;
       --dh-accent-soft: rgba(88, 204, 2, 0.14);
+      --dh-speed: #38bdf8;
+      --dh-speed-soft: rgba(56, 189, 248, 0.16);
       --dh-chip-bg: #142027;
       --dh-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
     }
 
     .dh-panel.is-collapsed {
       width: auto;
-      min-width: 160px;
+      min-width: 170px;
     }
 
     .dh-panel.is-dragging {
@@ -94,6 +98,10 @@
       border-radius: 999px;
       background: var(--dh-accent);
       flex-shrink: 0;
+    }
+
+    .dh-dot.is-speed {
+      background: var(--dh-speed);
     }
 
     .dh-dot.is-idle {
@@ -133,18 +141,51 @@
       border-color: var(--dh-border);
     }
 
-    .dh-icon-btn[aria-pressed="true"] {
+    .dh-mode-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      padding: 7px 10px 0;
+    }
+
+    .dh-mode-btn {
+      border: 1px solid var(--dh-border);
+      background: var(--dh-surface);
+      color: var(--dh-muted);
+      border-radius: 9px;
+      padding: 5px 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .dh-mode-btn:hover {
+      color: var(--dh-text);
+    }
+
+    .dh-mode-btn[aria-pressed="true"][data-mode="speed"] {
+      background: var(--dh-speed-soft);
+      border-color: var(--dh-speed);
+      color: var(--dh-speed);
+    }
+
+    .dh-mode-btn[aria-pressed="true"][data-mode="study"] {
       background: var(--dh-accent-soft);
-      color: var(--dh-accent-strong);
       border-color: var(--dh-accent);
+      color: var(--dh-accent-strong);
     }
 
     .dh-body {
-      padding: 11px 12px;
+      padding: 10px 12px 11px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
 
     .dh-meta-row {
@@ -152,6 +193,14 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+    }
+
+    .dh-meta-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex-wrap: wrap;
     }
 
     .dh-badge {
@@ -171,6 +220,15 @@
       border: 1px solid var(--dh-border);
     }
 
+    .dh-subpill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--dh-speed-soft);
+      color: var(--dh-speed);
+    }
+
     .dh-copy-btn {
       border: 1px solid var(--dh-border);
       background: var(--dh-surface);
@@ -180,11 +238,30 @@
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
+      flex-shrink: 0;
     }
 
     .dh-copy-btn:hover {
       border-color: var(--dh-accent);
       color: var(--dh-accent-strong);
+    }
+
+    .dh-clue-box {
+      background: var(--dh-surface);
+      border: 1px dashed var(--dh-border);
+      border-radius: 9px;
+      padding: 7px 9px;
+      font-size: 12px;
+      color: var(--dh-text);
+    }
+
+    .dh-clue-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--dh-accent-strong);
+      margin-bottom: 2px;
     }
 
     .dh-answer-area {

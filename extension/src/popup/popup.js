@@ -75,4 +75,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   optDock.addEventListener("change", () => savePatch({ dockSide: optDock.value, position: null }));
   optTheme.addEventListener("change", () => savePatch({ theme: optTheme.value }));
   resetPos.addEventListener("click", () => savePatch({ position: null, collapsed: false }));
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !changes[STORAGE_KEY]) return;
+    settings = { ...DEFAULT_SETTINGS, ...(changes[STORAGE_KEY].newValue || {}) };
+    optSpeedAutoAnswer.checked = settings.speedAutoAnswer !== false;
+    optDelay.value = String(settings.autoNextDelayMs);
+    optStudyBlur.checked = settings.studyBlurAnswers !== false;
+    optStudyClues.checked = settings.studyShowClues !== false;
+    optEnabled.checked = settings.enabled;
+    optShowIdle.checked = settings.showWhenIdle;
+    optDock.value = settings.dockSide;
+    optTheme.value = settings.theme;
+    renderModeState(settings);
+  });
 });

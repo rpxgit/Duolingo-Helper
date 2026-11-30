@@ -1,7 +1,16 @@
 (() => {
   const ns = (window.__duolingoHelperInternal = window.__duolingoHelperInternal || {});
-  const { cleanText, getReactFiber, getCommittedFiber, findInReturnChain, choiceTextFromValue } = ns.fiber;
-  const { readChallengeProps, normalizeType, collectMatchColumns } = ns.challenges;
+  const { cleanText, getReactFiber, getCommittedFiber, findInReturnChain } = ns.fiber;
+  const {
+    CHOICE_SELECTORS,
+    CLOZE_INPUT_SELECTOR,
+    PAIR_KEYS,
+    readChallengeProps,
+    normalizeType,
+    collectMatchColumns,
+    extractNameParts,
+    extractTapTokens
+  } = ns.challenges;
   const { readStorySolution } = ns.stories;
   const {
     getPlayerStatus,
@@ -130,13 +139,7 @@
   }
 
   function resolveChoiceElements() {
-    const selectors = [
-      '[data-test="challenge-choice-card"]',
-      '[data-test="challenge-choice"]',
-      '[data-test="challenge-judge-text"]',
-      '[data-test*="challenge-choice"]'
-    ];
-    for (const sel of selectors) {
+    for (const sel of CHOICE_SELECTORS) {
       const els = Array.from(document.querySelectorAll(sel));
       if (els.length > 0) return els;
     }
@@ -161,7 +164,7 @@
     return clicked;
   }
 
-  async function solveListenMatchPairs(isCancelled) {
+  async function solveListenMatchPairs(challenge, isCancelled) {
     const tokens = Array.from(document.querySelectorAll('[data-test*="-challenge-tap-token"]'));
     const grouped = new Map();
     for (const el of tokens) {
@@ -174,10 +177,19 @@
       grouped.set(dt, list);
     }
 
+    const pairs = Array.from(grouped.values());
+    if (pairs.length === 0 || pairs.some((g) => g.length !== 2)) {
+      return solveStandardMatchPairs(
+        challenge.pairs,
+        ["learningWord", "learningToken", "character", "translation"],
+        ["translation", "fromToken", "transliteration", "learningWord"],
+        isCancelled
+      );
+    }
+
     let solvedAny = false;
-    for (const group of grouped.values()) {
+    for (const group of pairs) {
       if (isCancelled()) return false;
-      if (group.length !== 2) continue;
       if (isSafeControl(group[0]) && isSafeControl(group[1])) {
         group[0].click();
         await sleep(55);
@@ -339,20 +351,17 @@
       }
 
       case "name": {
-        const full = solutions[0] || "";
-        const articles = Array.isArray(challenge.articles) ? challenge.articles : [];
-        const article = articles.find((a) => full.startsWith(a)) || null;
-        if (article) {
+        const parts = extractNameParts(challenge);
+        if (parts.rawArticle) {
           const artBtn = Array.from(document.querySelectorAll('[data-test="challenge-judge-text"]')).find(
-            (el) => el.innerHTML === article || cleanText(el.textContent) === cleanText(article)
+            (el) => el.innerHTML === parts.rawArticle || cleanText(el.textContent) === parts.article
           );
           toButtonControl(artBtn)?.click();
           await sleep(60);
         }
-        const noun = article ? full.slice(article.length) : full;
         const input = document.querySelector('[data-test="challenge-text-input"]');
-        if (input && noun) {
-          fillTextControl(input, noun, "parent");
+        if (input && parts.noun) {
+          fillTextControl(input, parts.noun, "parent");
           await clickCheckIfReady();
           return true;
         }
@@ -397,39 +406,11 @@
         return true;
       }
 
-      case "tapComplete": {
-        const indices = Array.isArray(challenge.correctIndices) ? challenge.correctIndices : [];
-        const choices = Array.isArray(challenge.choices) ? challenge.choices : [];
-        const tokens = indices.map((i) => choiceTextFromValue(choices[i])).filter(Boolean);
-        const ok = await tapWordTokens(tokens, isCancelled);
-        if (ok) await clickCheckIfReady();
-        return ok;
-      }
-
-      case "tapCloze": {
-        if (!Array.isArray(challenge.displayTokens)) return false;
-        const tokens = challenge.displayTokens
-          .filter((t) => t?.damageStart !== undefined)
-          .map((t) => (t.text ?? "").substring(t.damageStart));
-        const ok = await tapWordTokens(tokens, isCancelled);
-        if (ok) await clickCheckIfReady();
-        return ok;
-      }
-
+      case "tapComplete":
+      case "tapCloze":
       case "tapCompleteTable":
       case "tapClozeTable": {
-        if (!Array.isArray(challenge.displayTableTokens)) return false;
-        const tokens = [];
-        for (const row of challenge.displayTableTokens) {
-          for (const cell of row) {
-            const item = cell?.[0];
-            if (!item) continue;
-            if (type === "tapCompleteTable" && item.isBlank) tokens.push(item.text ?? "");
-            else if (type === "tapClozeTable" && item.damageStart !== undefined) {
-              tokens.push((item.text ?? "").substring(item.damageStart));
-            }
-          }
-        }
+        const { tokens } = extractTapTokens(challenge, type);
         const ok = await tapWordTokens(tokens, isCancelled);
         if (ok) await clickCheckIfReady();
         return ok;
@@ -438,7 +419,7 @@
       case "typeCompleteTable":
       case "typeCloze":
       case "typeClozeTable": {
-        const inputs = Array.from(document.querySelectorAll('input[type="text"]'));
+        const inputs = Array.from(document.querySelectorAll(CLOZE_INPUT_SELECTOR));
         let filled = false;
         for (const input of inputs) {
           const info = findInReturnChain(
@@ -465,21 +446,21 @@
       case "characterMatch":
         return solveStandardMatchPairs(
           challenge.pairs,
-          ["character", "learningToken", "learningWord"],
-          ["transliteration", "fromToken", "translation"],
+          PAIR_KEYS.characterMatch.left,
+          PAIR_KEYS.characterMatch.right,
           isCancelled
         );
 
       case "match":
         return solveStandardMatchPairs(
           challenge.pairs,
-          ["learningToken", "learningWord", "character"],
-          ["fromToken", "translation", "transliteration"],
+          PAIR_KEYS.match.left,
+          PAIR_KEYS.match.right,
           isCancelled
         );
 
       case "listenMatch":
-        return solveListenMatchPairs(isCancelled);
+        return solveListenMatchPairs(challenge, isCancelled);
 
       case "characterTrace":
       case "characterWrite":

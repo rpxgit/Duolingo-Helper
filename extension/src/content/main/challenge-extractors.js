@@ -40,6 +40,26 @@
     characterWrite: "Write Character"
   };
 
+  const CHOICE_SELECTORS = [
+    '[data-test="challenge-choice-card"]',
+    '[data-test="challenge-choice"]',
+    '[data-test="challenge-judge-text"]',
+    '[data-test*="challenge-choice"]'
+  ];
+
+  const CLOZE_INPUT_SELECTOR = 'input[type="text"], input:not([type]), [data-test="challenge-text-input"]';
+
+  const PAIR_KEYS = {
+    characterMatch: {
+      left: ["character", "learningToken", "learningWord"],
+      right: ["transliteration", "fromToken", "translation"]
+    },
+    match: {
+      left: ["learningToken", "learningWord", "character"],
+      right: ["fromToken", "translation", "transliteration"]
+    }
+  };
+
   function normalizeType(type) {
     if (!type || typeof type !== "string") return "";
     if (FRIENDLY_LABELS[type]) return type;
@@ -116,7 +136,7 @@
           }
           return undefined;
         },
-        55
+        120
       ) || null
     );
   }
@@ -308,8 +328,68 @@
     );
   }
 
+  function extractNameParts(challenge) {
+    const solutions = Array.isArray(challenge.correctSolutions)
+      ? challenge.correctSolutions.filter((s) => typeof s === "string").map(cleanText)
+      : [];
+    const full = solutions[0] || "";
+    const articles = Array.isArray(challenge.articles) ? challenge.articles : [];
+    const rawArticle = articles.find((a) => full.startsWith(a)) || null;
+    return {
+      rawArticle,
+      article: rawArticle ? cleanText(rawArticle) : null,
+      noun: rawArticle ? cleanText(full.slice(rawArticle.length)) : full,
+      alternatives: solutions.slice(1, 4)
+    };
+  }
+
+  function extractTapTokens(challenge, type) {
+    switch (type) {
+      case "tapComplete": {
+        const indices = Array.isArray(challenge.correctIndices) ? challenge.correctIndices : [];
+        const choices = Array.isArray(challenge.choices) ? challenge.choices : [];
+        return {
+          tokens: indices.map((i) => choiceTextFromValue(choices[i])).filter(Boolean),
+          fullText: null
+        };
+      }
+      case "tapCloze": {
+        if (!Array.isArray(challenge.displayTokens)) return { tokens: [], fullText: null };
+        return {
+          tokens: challenge.displayTokens
+            .filter((t) => t?.damageStart !== undefined)
+            .map((t) => cleanText((t.text ?? "").substring(t.damageStart))),
+          fullText: challenge.displayTokens
+            .map((t) => t?.text ?? "")
+            .join("")
+            .replace(/\s+/g, " ")
+            .trim()
+        };
+      }
+      case "tapCompleteTable":
+      case "tapClozeTable": {
+        if (!Array.isArray(challenge.displayTableTokens)) return { tokens: [], fullText: null };
+        const tokens = [];
+        for (const row of challenge.displayTableTokens) {
+          for (const cell of row) {
+            const item = cell?.[0];
+            if (!item) continue;
+            if (type === "tapCompleteTable" && item.isBlank) {
+              tokens.push(cleanText(item.text));
+            } else if (type === "tapClozeTable" && item.damageStart !== undefined) {
+              tokens.push(cleanText((item.text ?? "").substring(item.damageStart)));
+            }
+          }
+        }
+        return { tokens, fullText: tokens.join(" · ") };
+      }
+      default:
+        return { tokens: [], fullText: null };
+    }
+  }
+
   function extractClozeInputs() {
-    const inputs = Array.from(document.querySelectorAll('input[type="text"]'));
+    const inputs = Array.from(document.querySelectorAll(CLOZE_INPUT_SELECTOR));
     const blanks = [];
     const fullWords = [];
     for (const input of inputs) {
@@ -322,7 +402,7 @@
           }
           return undefined;
         },
-        10
+        12
       );
       if (info) {
         blanks.push(info.fullText.substring(info.damageStart));
@@ -389,13 +469,11 @@
       }
 
       case "name": {
-        const full = solutions[0] || "";
-        const articles = Array.isArray(challenge.articles) ? challenge.articles : [];
-        const matchedArticle = articles.find((a) => full.startsWith(a)) || null;
+        const parts = extractNameParts(challenge);
         base.answerKind = "name";
-        base.article = matchedArticle ? cleanText(matchedArticle) : null;
-        base.primaryText = matchedArticle ? cleanText(full.slice(matchedArticle.length)) : full;
-        base.alternatives = solutions.slice(1, 4);
+        base.article = parts.article;
+        base.primaryText = parts.noun;
+        base.alternatives = parts.alternatives;
         break;
       }
 
@@ -428,51 +506,14 @@
         break;
       }
 
-      case "tapComplete": {
-        const indices = Array.isArray(challenge.correctIndices) ? challenge.correctIndices : [];
-        const choices = Array.isArray(challenge.choices) ? challenge.choices : [];
-        const tokens = indices.map((i) => choiceTextFromValue(choices[i])).filter(Boolean);
-        base.answerKind = "tokens";
-        base.tokens = tokens;
-        base.primaryText = tokens.join(" ");
-        break;
-      }
-
-      case "tapCloze": {
-        if (Array.isArray(challenge.displayTokens)) {
-          const tokens = challenge.displayTokens
-            .filter((t) => t?.damageStart !== undefined)
-            .map((t) => cleanText((t.text ?? "").substring(t.damageStart)));
-          base.answerKind = "tokens";
-          base.tokens = tokens;
-          base.primaryText = challenge.displayTokens
-            .map((t) => t?.text ?? "")
-            .join("")
-            .replace(/\s+/g, " ")
-            .trim();
-        }
-        break;
-      }
-
+      case "tapComplete":
+      case "tapCloze":
       case "tapCompleteTable":
       case "tapClozeTable": {
-        if (Array.isArray(challenge.displayTableTokens)) {
-          const tokens = [];
-          for (const row of challenge.displayTableTokens) {
-            for (const cell of row) {
-              const item = cell?.[0];
-              if (!item) continue;
-              if (type === "tapCompleteTable" && item.isBlank) {
-                tokens.push(cleanText(item.text));
-              } else if (type === "tapClozeTable" && item.damageStart !== undefined) {
-                tokens.push(cleanText((item.text ?? "").substring(item.damageStart)));
-              }
-            }
-          }
-          base.answerKind = "tokens";
-          base.tokens = tokens;
-          base.primaryText = tokens.join(" · ");
-        }
+        const { tokens, fullText } = extractTapTokens(challenge, type);
+        base.answerKind = "tokens";
+        base.tokens = tokens;
+        base.primaryText = fullText || tokens.join(" ");
         break;
       }
 
@@ -493,8 +534,8 @@
         base.answerKind = "pairs";
         base.pairs = extractPairs(
           challenge.pairs,
-          ["character", "learningToken", "learningWord"],
-          ["transliteration", "fromToken", "translation"]
+          PAIR_KEYS.characterMatch.left,
+          PAIR_KEYS.characterMatch.right
         );
         break;
       }
@@ -503,8 +544,8 @@
         base.answerKind = "pairs";
         base.pairs = extractPairs(
           challenge.pairs,
-          ["learningToken", "learningWord", "character"],
-          ["fromToken", "translation", "transliteration"]
+          PAIR_KEYS.match.left,
+          PAIR_KEYS.match.right
         );
         break;
       }
@@ -561,33 +602,18 @@
         } else if (Array.isArray(challenge.correctIndices)) {
           indices.push(...challenge.correctIndices);
         }
-        const selectors = [
-          '[data-test="challenge-choice-card"]',
-          '[data-test="challenge-choice"]',
-          '[data-test="challenge-judge-text"]',
-          '[data-test*="challenge-choice"]'
-        ];
         base.answerKind = "choices";
-        base.choices = resolveChoices(indices, challenge, selectors);
+        base.choices = resolveChoices(indices, challenge, CHOICE_SELECTORS);
         break;
       }
 
       default: {
         if (typeof challenge.correctIndex === "number") {
           base.answerKind = "choices";
-          base.choices = resolveChoices([challenge.correctIndex], challenge, [
-            '[data-test="challenge-choice"]',
-            '[data-test="challenge-choice-card"]',
-            '[data-test="challenge-judge-text"]',
-            '[data-test*="challenge-choice"]'
-          ]);
+          base.choices = resolveChoices([challenge.correctIndex], challenge, CHOICE_SELECTORS);
         } else if (Array.isArray(challenge.correctIndices)) {
           base.answerKind = "choices";
-          base.choices = resolveChoices(challenge.correctIndices, challenge, [
-            '[data-test="challenge-choice"]',
-            '[data-test="challenge-judge-text"]',
-            '[data-test*="challenge-choice"]'
-          ]);
+          base.choices = resolveChoices(challenge.correctIndices, challenge, CHOICE_SELECTORS);
         } else if (Array.isArray(challenge.correctTokens)) {
           base.answerKind = "tokens";
           base.tokens = challenge.correctTokens.map(cleanText);
@@ -600,8 +626,8 @@
           base.answerKind = "pairs";
           base.pairs = extractPairs(
             challenge.pairs,
-            ["learningToken", "learningWord", "character"],
-            ["fromToken", "translation", "transliteration"]
+            PAIR_KEYS.match.left,
+            PAIR_KEYS.match.right
           );
         } else if (typeof challenge.prompt === "string") {
           base.answerKind = "text";
@@ -628,9 +654,14 @@
   }
 
   ns.challenges = {
+    CHOICE_SELECTORS,
+    CLOZE_INPUT_SELECTOR,
+    PAIR_KEYS,
     readChallengeProps,
     buildStandardSolution,
     normalizeType,
-    collectMatchColumns
+    collectMatchColumns,
+    extractNameParts,
+    extractTapTokens
   };
 })();

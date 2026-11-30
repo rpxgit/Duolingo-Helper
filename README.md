@@ -1,8 +1,10 @@
+<img src="extension/icons/icon-128.png" width="72" align="right" alt="Duolingo Helper icon" />
+
 # Duolingo Helper
 
-A lightweight Chrome & Brave Manifest V3 extension that displays Duolingo challenge solutions in a floating side panel—with **Speed Mode** (default) and **Study Mode**—so you always choose your own answers without losing hearts.
+A lightweight Chrome & Brave Manifest V3 extension that displays Duolingo challenge solutions in a floating side panel—with **Speed Mode** (default) and **Study Mode**—so you can fly through reviews or practice recall without losing hearts.
 
-- **You choose every answer:** Never auto-submits an incomplete or wrong answer on a challenge.
+- **Flexible control:** Toggle between automated Speed Mode and manual Study Mode (or disable Auto-answer while keeping Auto-next).
 - **Zero external network calls:** Runs completely locally in your browser (`storage` + `scripting` on `*.duolingo.com`).
 - **No build step required:** Load the `extension/` folder directly in Developer Mode.
 
@@ -61,7 +63,8 @@ Duolingo-Helper/
 ├── README.md
 ├── scripts/
 │   ├── generate-icons.ps1          # Regenerates extension PNG icons
-│   └── package-extension.ps1       # Builds a release ZIP in dist/
+│   ├── package-extension.ps1       # Builds a release ZIP in dist/
+│   └── validate-extension.ps1      # Validates manifest, assets, PNG headers, and worker sync
 └── extension/                      # Unpacked MV3 extension root
     ├── manifest.json
     ├── icons/
@@ -95,9 +98,24 @@ Duolingo-Helper/
 
 Because Duolingo is a React application, internal component props (`__reactFiber$`) and React click/state transitions live in the page's `MAIN` execution world, while `chrome.storage` and extension APIs live in the `ISOLATED` content-script world:
 
-1. `src/content/main/*` runs in `world: "MAIN"`, walks up to React's committed `HostRoot` (`stateNode.current`) to extract the active challenge/story payload, posts read-only snapshots via `window.postMessage`, and (in Speed Mode) clicks Continue/Next only on post-answer feedback, splash, story-continue, or non-upsell end screens.
+1. `src/content/main/*` runs in `world: "MAIN"`, walks up to React's committed `HostRoot` (`stateNode.current`) to extract the active challenge/story payload, posts snapshots via `window.postMessage`, and handles Speed-mode auto-answering and post-answer Continue/Next clicks.
 2. `src/content/isolated/*` runs in `world: "ISOLATED"`, listens for updates, renders them inside a Shadow DOM container (`#duolingo-helper-root`), and syncs mode/preferences with `chrome.storage.local` and the popup.
 3. `src/background/service-worker.js` injects both script sets into already-open Duolingo tabs when the extension is installed or reloaded.
+
+## Scripts (Windows PowerShell)
+
+- Validate `manifest.json`, icons, and service-worker script sync:
+  ```powershell
+  .\scripts\validate-extension.ps1
+  ```
+- Regenerate extension PNG icons:
+  ```powershell
+  .\scripts\generate-icons.ps1
+  ```
+- Package `extension/` into `dist/duolingo-helper-v<version>.zip`:
+  ```powershell
+  .\scripts\package-extension.ps1
+  ```
 
 ## License
 

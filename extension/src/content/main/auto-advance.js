@@ -101,7 +101,7 @@
     const buttons = Array.from(document.querySelectorAll('button, [role="button"]'));
     return (
       buttons.find(
-        (btn) => isSafeControl(btn) && cleanText(btn.textContent).toLowerCase() === "continue"
+        (btn) => isSafeControl(btn) && /^(continue|no,?\s*thanks)$/i.test(cleanText(btn.textContent))
       ) || null
     );
   }

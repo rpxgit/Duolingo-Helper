@@ -1,4 +1,6 @@
-$repoRoot = Split-Path -Parent $PSScriptRoot
+$ErrorActionPreference = "Stop"
+$scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { Join-Path (Get-Location) "scripts" }
+$repoRoot = Split-Path -Parent $scriptDir
 $extDir = Join-Path $repoRoot "extension"
 $manifest = Get-Content (Join-Path $extDir "manifest.json") -Raw | ConvertFrom-Json
 $distDir = Join-Path $repoRoot "dist"
